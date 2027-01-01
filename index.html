@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a120a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kingdom Defender">
+<title>Kingdom Defender</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root { --gold: #f2c14e; --gold2: #d9a53a; --ink: #fff7e6; --dim: #e8d3b0; --red: #c1121f; --panel: rgba(34, 14, 6, 0.82); --edge: rgba(242, 193, 78, 0.55);
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; overflow-x: hidden; background: #1a0b05; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; -webkit-user-select: none; user-select: none; overscroll-behavior: none; touch-action: none; }
+  #app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* camera picture-in-picture */
+  #pip { position: absolute; right: calc(8px + var(--sar)); bottom: calc(86px + var(--sab)); width: 26vmin; max-width: 170px; min-width: 92px; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden;
+    border: 2px solid var(--edge); box-shadow: 0 4px 16px rgba(0,0,0,.5); background: #000; z-index: 4; }
+  #pip.off { opacity: 0.01; pointer-events: none; width: 2px; min-width: 2px; height: 2px; border: 0; }
+  #cam, #pipc { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #pipc { transform: none; }
+  #pipTag { position: absolute; left: 4px; top: 3px; font-size: 9px; background: rgba(0,0,0,.55); padding: 1px 5px; border-radius: 6px; color: #d8ffd8; }
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 3; display: none; }
+  #hud.on { display: block; }
+  .topbar { position: absolute; top: calc(6px + var(--sat)); left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); display: flex; gap: 8px; align-items: flex-start; }
+  #portrait { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--gold); background: #5a2a12; flex: none; }
+  .bars { flex: 1 1 auto; min-width: 0; max-width: 260px; }
+  .bar { height: 12px; border-radius: 7px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); overflow: hidden; margin-bottom: 4px; position: relative; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; border-radius: 7px; transition: width .15s; }
+  #hpb > i { background: linear-gradient(90deg, #d62828, #f77f00); }
+  #rageb > i { background: linear-gradient(90deg, #ffb703, #fff1a8); }
+  #rageb.full > i { animation: pulse .6s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.6); } }
+  .barlbl { font-size: 10px; color: var(--dim); margin: -2px 0 3px 2px; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .right { margin-left: auto; text-align: right; text-shadow: 0 2px 4px #000; flex: none; }
+  #score { font-size: 20px; font-weight: 800; color: var(--gold); }
+  #combo { font-size: 12px; color: #ffe8b0; min-height: 15px; }
+  #mood { font-size: 11px; color: #ffd6a0; }
+  .center { position: absolute; top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 4px #000; max-width: 46vw; }
+  #kname { font-size: 12px; font-weight: 700; color: #ffe1a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wave { font-size: 11px; color: var(--dim); }
+  #bossbar { position: absolute; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(70vw, 420px); display: none; text-align: center; }
+  #bossbar .bar { height: 10px; } #bossbar .bar > i { background: linear-gradient(90deg, #7b2cbf, #e63946); }
+  #bossname { font-size: 12px; font-weight: 700; color: #ffd0d0; text-shadow: 0 1px 3px #000; }
+  .bottom { position: absolute; left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); bottom: calc(8px + var(--sab)); display: flex; gap: 6px; align-items: flex-end; justify-content: center; flex-wrap: wrap; }
+  .chip { position: relative; width: 50px; height: 50px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; color: var(--dim); overflow: hidden; }
+  .chip b { font-size: 19px; line-height: 20px; }
+  .chip .cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.62); height: 0%; }
+  .chip.ready { border-color: var(--gold); box-shadow: 0 0 8px rgba(242,193,78,.5); }
+  #knives { min-width: 50px; }
+  .btn-hud { pointer-events: auto; position: absolute; top: calc(64px + var(--sat)); width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--edge); background: var(--panel); color: var(--ink); font-size: 16px; }
+  #pauseBtn { right: calc(8px + var(--sar)); } #camBtn { right: calc(52px + var(--sar)); } #fsBtn { right: calc(96px + var(--sar)); }
+  #banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; width: 92vw; max-width: 720px; opacity: 0; transition: opacity .35s; pointer-events: none; z-index: 5; }
+  #banner.show { opacity: 1; }
+  #banner h2 { margin: 0; font-size: clamp(22px, 6vw, 46px); font-weight: 900; letter-spacing: .5px; color: #ffe08a; text-shadow: 0 3px 0 #7a2d0a, 0 6px 14px rgba(0,0,0,.8); font-family: Georgia, "Times New Roman", serif; }
+  #banner p { margin: 6px 0 0; font-size: clamp(13px, 3.4vw, 20px); color: #fff3dc; text-shadow: 0 2px 6px #000; }
+  #hint { position: absolute; left: 50%; bottom: calc(70px + var(--sab)); transform: translateX(-50%); background: rgba(34,14,6,.85); border: 1px solid var(--edge); padding: 7px 12px; border-radius: 12px; font-size: 13px; max-width: 86vw; text-align: center; opacity: 0; transition: opacity .4s; z-index: 5; pointer-events: none; }
+  #hint.show { opacity: 1; }
+  #msg { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); background: rgba(120,20,10,.85); padding: 10px 16px; border-radius: 12px; font-size: 15px; display: none; z-index: 6; text-align: center; max-width: 86vw; }
+  #floats { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+  .fl { position: absolute; transform: translate(-50%, -50%); font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 2px 3px #000, 0 0 8px rgba(0,0,0,.6); animation: up 1s ease-out forwards; white-space: nowrap; }
+  .fl.pts { color: #ffe08a; } .fl.big { color: #ffd166; font-size: 28px; } .fl.good { color: #a8ffbf; } .fl.warn { color: #ffd0a0; font-size: 15px; } .fl.heal { color: #ffb3d9; }
+  .fl.combo { color: #ff9f1c; font-size: 22px; } .fl.alert { color: #ff4d4d; font-size: 24px; animation: alert .9s ease-out forwards; }
+  @keyframes up { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -46px; } }
+  @keyframes alert { 0% { opacity: 1; transform: translate(-50%,-50%) scale(1.5); } 30% { transform: translate(-50%,-50%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-80%) scale(1); } }
+  #hurt { position: absolute; inset: 0; pointer-events: none; z-index: 2; box-shadow: inset 0 0 120px 40px rgba(200, 0, 0, 0.0); transition: box-shadow .25s; }
+  #hawk { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at center, rgba(80,160,255,0) 40%, rgba(60,120,255,.35)); opacity: 0; transition: opacity .3s; }
+  #fury { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at center, rgba(255,80,0,0) 55%, rgba(255,70,0,.28)); opacity: 0; transition: opacity .3s; }
+  /* overlays */
+  .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: none; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    background: radial-gradient(ellipse at 50% 20%, rgba(120,45,12,.92), rgba(26,10,4,.97)); padding: calc(14px + var(--sat)) calc(12px + var(--sar)) calc(18px + var(--sab)) calc(12px + var(--sal)); }
+  .overlay.show { display: block; }
+  .card { width: 100%; max-width: 480px; margin: 0 auto; }
+  .title { text-align: center; margin: 4px 0 2px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 9vw, 46px); font-weight: 900; color: #ffd166; text-shadow: 0 3px 0 #7a2d0a, 0 8px 18px #000; line-height: 1.05; }
+  .sub { text-align: center; color: var(--dim); font-size: 14px; margin: 4px 0 12px; }
+  .crest { display: block; margin: 0 auto; width: 84px; height: 84px; }
+  .btn { display: block; width: 100%; padding: 14px 12px; margin: 8px 0; font-size: 17px; font-weight: 800; border-radius: 14px; border: 1px solid var(--gold); color: #2a1206; cursor: pointer;
+    background: linear-gradient(180deg, #ffd875, #e9a93a); box-shadow: 0 3px 0 #8a4f0f; }
+  .btn.alt { background: rgba(255,255,255,.06); color: var(--ink); border-color: var(--edge); box-shadow: none; font-weight: 700; font-size: 15px; padding: 11px 12px; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { margin: 6px 0; }
+  .set { background: rgba(0,0,0,.28); border: 1px solid rgba(242,193,78,.25); border-radius: 14px; padding: 8px 10px; margin: 10px 0; }
+  .set label { display: block; font-size: 12px; color: var(--dim); margin: 6px 0 4px; }
+  .seg { display: flex; gap: 4px; flex-wrap: wrap; }
+  .seg button { flex: 1 1 0; min-width: 0; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--edge); background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; }
+  .seg button.on { background: var(--gold2); color: #2a1206; border-color: var(--gold); }
+  details { background: rgba(0,0,0,.28); border: 1px solid rgba(242,193,78,.25); border-radius: 14px; padding: 8px 10px; margin: 10px 0; }
+  summary { font-weight: 700; color: #ffe1a8; cursor: pointer; font-size: 14px; }
+  .moves { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.35; }
+  .moves li { padding: 4px 0; border-bottom: 1px dashed rgba(242,193,78,.18); }
+  .moves b { color: #ffd166; }
+  .privacy { font-size: 12px; color: #cfe8c9; background: rgba(20,60,20,.35); border: 1px solid rgba(140,220,140,.3); border-radius: 12px; padding: 8px 10px; margin: 10px 0; }
+  .small { font-size: 12px; color: var(--dim); text-align: center; }
+  #loadSteps { font-size: 14px; color: var(--dim); text-align: center; min-height: 40px; }
+  .spinner { width: 46px; height: 46px; margin: 20px auto; border-radius: 50%; border: 4px solid rgba(242,193,78,.25); border-top-color: var(--gold); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #err { color: #ffb3a8; font-size: 14px; background: rgba(120,20,10,.5); border-radius: 12px; padding: 10px; display: none; margin: 8px 0; }
+  .stat { display: flex; justify-content: space-between; font-size: 15px; padding: 5px 0; border-bottom: 1px dashed rgba(242,193,78,.2); }
+  .stat b { color: var(--gold); }
+  /* calibration */
+  #calib { position: absolute; left: 50%; top: 36%; transform: translate(-50%,-50%); z-index: 7; background: rgba(34,14,6,.9); border: 1px solid var(--edge); border-radius: 16px; padding: 14px 16px; text-align: center; width: min(88vw, 380px); display: none; }
+  #calib h3 { margin: 0 0 6px; color: #ffd166; }
+  #calib p { margin: 4px 0; font-size: 14px; color: var(--dim); }
+  /* touch controls */
+  #touch { position: absolute; inset: 0; z-index: 3; display: none; }
+  #touch.on { display: block; }
+  .tbtn { position: absolute; width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--edge); background: rgba(34,14,6,.7); color: var(--ink); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.05; }
+  #demoTag { position: absolute; top: calc(110px + var(--sat)); left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(0,0,0,.6); border: 1px solid var(--edge); padding: 5px 12px; border-radius: 12px; font-size: 13px; display: none; pointer-events: auto; }
+  @media (max-height: 450px) and (min-width: 560px) {
+    .card.wide { max-width: 900px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+    .title { font-size: 32px; } .crest { width: 56px; height: 56px; }
+    .btn { padding: 10px 10px; font-size: 15px; margin: 6px 0; }
+    #bossbar { top: calc(8px + var(--sat)); width: 36vw; } .center { display: none; }
+    #pip { bottom: calc(66px + var(--sab)); width: 22vmin; }
+    .chip { width: 44px; height: 44px; } .chip b { font-size: 16px; }
+    #portrait { width: 44px; height: 44px; }
+  }
+  @media (max-width: 480px) { #score { font-size: 17px; } .chip { width: 45px; height: 45px; } .center { top: calc(64px + var(--sat)); left: calc(10px + var(--sal)); transform: none; text-align: left; max-width: calc(100vw - 160px); } #bossbar { top: calc(108px + var(--sat)); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="hurt"></div><div id="hawk"></div><div id="fury"></div>
+  <div id="pip" class="off"><video id="cam" playsinline muted autoplay></video><canvas id="pipc"></canvas><span id="pipTag">you</span></div>
+  <div id="floats"></div>
+  <div id="hud">
+    <div class="topbar">
+      <canvas id="portrait" width="128" height="128"></canvas>
+      <div class="bars">
+        <div class="bar" id="hpb"><i style="width:100%"></i></div><div class="barlbl" id="hpl">Health</div>
+        <div class="bar" id="rageb"><i style="width:0%"></i></div><div class="barlbl" id="ragel">Rage</div>
+      </div>
+      <div class="right"><div id="score">0</div><div id="combo"></div><div id="mood"></div></div>
+    </div>
+    <div class="center"><div id="kname"></div><div id="wave"></div></div>
+    <div id="bossbar"><div id="bossname"></div><div class="bar"><i></i></div></div>
+    <button class="btn-hud" id="pauseBtn" aria-label="Pause">II</button>
+    <button class="btn-hud" id="camBtn" aria-label="Show camera">&#128247;</button>
+    <button class="btn-hud" id="fsBtn" aria-label="Full screen">&#x26F6;</button>
+    <div class="bottom" id="chips">
+      <div class="chip" id="c_roar"><b>&#129409;</b>Roar<div class="cd"></div></div>
+      <div class="chip" id="c_smile"><b>&#128522;</b>Smile<div class="cd"></div></div>
+      <div class="chip" id="c_command"><b>&#127993;</b>Volley<div class="cd"></div></div>
+      <div class="chip" id="c_conch"><b>&#128026;</b>Conch<div class="cd"></div></div>
+      <div class="chip" id="c_hawk"><b>&#129413;</b>Hawk<div class="cd"></div></div>
+      <div class="chip" id="knives"><b>&#128481;</b><span id="kn">6</span></div>
+    </div>
+  </div>
+  <div id="touch">
+    <button class="tbtn" data-k="ArrowLeft" style="left:calc(10px + var(--sal));bottom:calc(120px + var(--sab))">Step<br>left</button>
+    <button class="tbtn" data-k="ArrowRight" style="left:calc(70px + var(--sal));bottom:calc(120px + var(--sab))">Step<br>right</button>
+    <button class="tbtn" data-k="ArrowUp" style="left:calc(40px + var(--sal));bottom:calc(178px + var(--sab))">Run</button>
+    <button class="tbtn" data-k="ArrowDown" style="left:calc(10px + var(--sal));bottom:calc(62px + var(--sab))">Duck</button>
+    <button class="tbtn" data-k=" " style="left:calc(70px + var(--sal));bottom:calc(62px + var(--sab))">Jump</button>
+    <button class="tbtn" data-k="g" style="right:calc(10px + var(--sar));bottom:calc(178px + var(--sab))">Shield</button>
+    <button class="tbtn" data-k="f" style="right:calc(10px + var(--sar));bottom:calc(120px + var(--sab))">Knife</button>
+    <button class="tbtn" data-k="r" style="right:calc(70px + var(--sar));bottom:calc(120px + var(--sab))">Roar</button>
+    <button class="tbtn" data-k="h" style="right:calc(70px + var(--sar));bottom:calc(178px + var(--sab))">Smile</button>
+    <button class="tbtn" data-k="x" style="right:calc(130px + var(--sar));bottom:calc(178px + var(--sab))">Fierce</button>
+    <button class="tbtn" data-k="c" style="right:calc(130px + var(--sar));bottom:calc(120px + var(--sab))">Conch</button>
+  </div>
+  <div id="banner"><h2></h2><p></p></div>
+  <div id="hint"></div>
+  <div id="msg"></div>
+  <div id="demoTag">Demo: a pretend player. Tap here to stop.</div>
+  <div id="calib"><h3>Get ready, Maharaja</h3><p id="calibTxt">Stand back so your head, shoulders and both hands are in the picture, then hold still.</p></div>
+</div>
+
+<div class="overlay show" id="start">
+  <div class="card wide">
+    <div>
+      <svg class="crest" viewBox="0 0 100 100" aria-hidden="true">
+        <defs><linearGradient id="gg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffe28a"/><stop offset="1" stop-color="#c8871f"/></linearGradient></defs>
+        <circle cx="50" cy="55" r="36" fill="#7d0d18" stroke="url(#gg)" stroke-width="5"/>
+        <path d="M22 50 L32 28 L42 44 L50 20 L58 44 L68 28 L78 50 Z" fill="url(#gg)" stroke="#7a4a10" stroke-width="2"/>
+        <circle cx="50" cy="38" r="4" fill="#0f8a55"/><path d="M50 62 L50 86 M38 74 L62 74" stroke="url(#gg)" stroke-width="6" stroke-linecap="round"/>
+        <path d="M30 66 Q50 58 70 66" stroke="#ffe28a" stroke-width="3" fill="none"/>
+      </svg>
+      <div class="title">Kingdom Defender</div>
+      <div class="sub">You are the king. Six rival kingdoms are marching on your fort. Fight them with your own body.</div>
+      <button class="btn" id="goCam">Start with my camera</button>
+      <div id="err"></div>
+      <div class="row"><button class="btn alt" id="goDemo">Watch a demo</button><button class="btn alt" id="goTouch">Play with touch</button></div>
+      <div class="privacy">&#128274; Your camera stays on this device. The picture is read here, frame by frame, and is never recorded, saved or uploaded.</div>
+    </div>
+    <div>
+      <div class="set">
+        <label>Difficulty</label><div class="seg" id="diffSeg"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div>
+        <label>Sword hand (the hand holding your stick)</label><div class="seg" id="handSeg"><button data-v="R">Right</button><button data-v="L">Left</button></div>
+        <label>Picture quality</label><div class="seg" id="qualSeg"><button data-v="auto">Auto</button><button data-v="sharp">Sharpest</button><button data-v="fast">Fastest</button></div>
+        <label>Sound</label><div class="seg" id="soundSeg"><button data-v="1">On</button><button data-v="0">Off</button></div>
+      </div>
+      <details open>
+        <summary>How to fight</summary>
+        <ul class="moves">
+          <li><b>Sword:</b> hold a stick and swing it. Fast swings hit hardest.</li>
+          <li><b>Bow:</b> bring your hands together, pull one back, hold still a moment. Or snap it forward to let go.</li>
+          <li><b>Knife:</b> flick your free hand out toward an enemy.</li>
+          <li><b>Shield:</b> raise both hands in front of your face.</li>
+          <li><b>Duck</b> and <b>jump</b> when you see the warnings. <b>Lean</b> or step sideways to dodge arrows.</li>
+          <li><b>Run in place</b> to charge forward. <b>Turn your shoulders</b> to turn.</li>
+          <li><b>Roar</b> with your mouth wide open. When the rage bar is full it becomes a Maha Roar.</li>
+          <li><b>Fierce face</b> (frown) sets your sword on fire. <b>Smile</b> to heal and rally your archers.</li>
+          <li><b>Raise your sword</b> high for a second to call a volley. <b>Puff your cheeks</b> to blow the conch for the royal elephant. <b>Raise your eyebrows wide</b> for hawk eyes (slow time).</li>
+        </ul>
+      </details>
+      <div class="small">Best score: <span id="best">0</span> &middot; Prop the phone up, stand about two steps back, with light in front of you.</div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="loading"><div class="card"><div class="title" style="font-size:30px">Preparing the battle</div><div class="spinner"></div><div id="loadSteps">Opening the camera</div><div class="small">The first start downloads about 30 MB of tracking files. Later starts are faster.</div></div></div>
+
+<div class="overlay" id="pause"><div class="card">
+  <div class="title" style="font-size:34px">Paused</div>
+  <button class="btn" id="resume">Resume</button>
+  <button class="btn alt" id="recal">Stand still to re-centre me</button>
+  <button class="btn alt" id="togglePip">Show or hide my camera</button>
+  <div class="set"><label>Sound</label><div class="seg" id="soundSeg2"><button data-v="1">On</button><button data-v="0">Off</button></div>
+    <label>Tracking speed</label><div class="seg" id="trackSeg"><button data-v="balanced">Balanced</button><button data-v="full">Full</button></div>
+    <label>Picture quality</label><div class="seg" id="qualSeg2"><button data-v="auto">Auto</button><button data-v="sharp">Sharpest</button><button data-v="fast">Fastest</button></div>
+  </div>
+  <div class="small" id="perf"></div>
+  <button class="btn alt" id="quit">Back to the main menu</button>
+</div></div>
+
+<div class="overlay" id="over"><div class="card">
+  <div class="title" id="overTitle" style="font-size:34px">The fort has fallen</div>
+  <div class="sub" id="overSub"></div>
+  <div id="overStats"></div>
+  <button class="btn" id="again">Fight again</button>
+  <button class="btn alt" id="menu">Main menu</button>
+</div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
