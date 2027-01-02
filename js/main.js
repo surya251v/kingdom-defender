@@ -33,8 +33,10 @@ setAnisotropy(Math.min(16, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
 const maxDpr = Math.min(window.devicePixelRatio || 1, 3);
-let pr = S.quality === 'fast' ? Math.min(maxDpr, 1.25) : maxDpr; // full device sharpness unless the phone struggles
-let composer = null, bloom = null, useBloom = S.quality !== 'fast';
+const phone = matchMedia('(pointer: coarse)').matches;
+// sharp but smooth: 2x on phones (Sharpest gives the full screen ratio); the glow turns on only when there is spare speed
+let pr = S.quality === 'fast' ? Math.min(maxDpr, 1.25) : S.quality === 'sharp' ? maxDpr : Math.min(maxDpr, 2);
+let composer = null, bloom = null, useBloom = S.quality === 'sharp' || (S.quality === 'auto' && !phone);
 function makeComposer() {
   try {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -64,7 +66,7 @@ const hooks = {
 };
 function makeGame() {
   if (game) { scene.clear(); }
-  game = new Game(scene, camera, { diff: S.diff, swordHand: S.hand, quality: S.quality === 'fast' ? 'low' : 'high', sfx: sound, hooks });
+  game = new Game(scene, camera, { diff: S.diff, swordHand: S.hand, quality: S.quality === 'fast' ? 'low' : S.quality === 'sharp' ? 'high' : (phone ? 'mid' : 'high'), sfx: sound, hooks });
   if (!envTex) { try { const pm = new THREE.PMREMGenerator(renderer); const es = new THREE.Scene(); es.add(game.world.sky.clone()); envTex = pm.fromScene(es, 0.03).texture; pm.dispose(); } catch (e) { envTex = null; } }
   scene.environment = envTex; scene.environmentIntensity = 0.55;
 }
@@ -83,7 +85,7 @@ const segs = []; const syncAll = () => segs.forEach((f) => f());
 seg('diffSeg', 'diff'); seg('handSeg', 'hand'); seg('qualSeg', 'quality', setQuality); seg('qualSeg2', 'quality', setQuality);
 seg('soundSeg', 'sound', (v) => sound.setOn(v === '1')); seg('soundSeg2', 'sound', (v) => sound.setOn(v === '1'));
 seg('trackSeg', 'track', (v) => { if (tracker) tracker.mode = v; });
-function setQuality(q) { pr = q === 'fast' ? Math.min(maxDpr, 1.25) : maxDpr; useBloom = q !== 'fast' && !!composer; resize(); }
+function setQuality(q) { pr = q === 'fast' ? Math.min(maxDpr, 1.25) : q === 'sharp' ? maxDpr : Math.min(maxDpr, 2); useBloom = q === 'sharp' && !!composer; qualityCool = 3; resize(); }
 $('best').textContent = S.best;
 
 function show(id, on) { $(id).classList.toggle('show', on); }
@@ -279,7 +281,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
   fpsAcc += dt; fpsN++;
-  if (fpsAcc > 2) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; autoQuality(); }
+  if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; autoQuality(); }
   let active = vbody;
   if (mode === 'camera' && tracker) {
     const f = tracker.detect($('cam'), now);
@@ -327,8 +329,9 @@ let qualityCool = 4;
 function autoQuality() {
   if (S.quality !== 'auto' || mode === 'menu') return;
   qualityCool--; if (qualityCool > 0) return;
-  if (fps < 33) { if (pr > 2) { pr = Math.max(2, pr - 0.5); resize(); } else if (useBloom) { useBloom = false; } else if (pr > 1.5) { pr = Math.max(1.5, pr - 0.25); resize(); } qualityCool = 2; }
-  else if (fps > 56) { if (pr < maxDpr) { pr = Math.min(maxDpr, pr + 0.25); resize(); } else if (!useBloom && composer) useBloom = true; qualityCool = 3; }
+  // keep the game smooth first (tracking runs in the same frames), then as sharp as the phone allows
+  if (fps < 42) { if (useBloom) useBloom = false; else if (pr > 1.5) { pr = Math.max(1.5, pr - 0.25); resize(); } qualityCool = 1; }
+  else if (fps > 57) { if (pr < Math.min(maxDpr, 2)) { pr = Math.min(Math.min(maxDpr, 2), pr + 0.25); resize(); qualityCool = 3; } else if (!useBloom && composer && fps > 58) { useBloom = true; qualityCool = 4; } }
   if (tracker && mode === 'camera' && S.track === 'balanced' && tracker.ms < 14 && fps > 50) tracker.mode = 'full';
   else if (tracker && tracker.mode === 'full' && fps < 35) tracker.mode = 'balanced';
 }

@@ -77,7 +77,7 @@ function addScenery(scene, W, mats, quality, rnd) {
   // grass tufts over the battlefield
   const gtex = grassBlade();
   if (gtex) {
-    const n = low ? 1500 : 4500;
+    const n = low ? 1200 : quality === 'mid' ? 2400 : 4500;
     const gm = new THREE.MeshStandardMaterial({ map: gtex, alphaTest: 0.45, side: THREE.FrontSide, roughness: 0.9, color: 0xffffff });
     const parts = []; for (let k = 0; k < 6; k++) { const pg = new THREE.PlaneGeometry(0.7, 0.36); pg.translate(0, 0.18, 0); pg.rotateY(k * Math.PI / 3); parts.push(pg); }
     const cross = new THREE.BufferGeometry(); { const pos = [], uv = [], nm = [], idx = []; parts.forEach((pg, k) => { pos.push(...pg.attributes.position.array); uv.push(...pg.attributes.uv.array); for (let i = 0; i < 4; i++) nm.push(0, 1, 0); idx.push(...Array.from(pg.index.array, (v) => v + k * 4)); }); cross.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cross.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cross.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); cross.setIndex(idx); }
@@ -139,7 +139,7 @@ export function buildWorld(scene, quality) {
   const skyM = sky(); scene.add(skyM); W.sky = skyM;
   const hemi = new THREE.HemisphereLight(0xffe9c8, 0x6b5436, 1.25); scene.add(hemi); W.hemi = hemi;
   const sun = new THREE.DirectionalLight(0xffd6a0, 2.6); sun.position.set(-40, 42, 22); sun.castShadow = true;
-  const sm = quality === 'high' ? 2048 : 1024; sun.shadow.mapSize.set(sm, sm);
+  const sm = quality === 'high' ? 2048 : quality === 'mid' ? 1536 : 1024; sun.shadow.mapSize.set(sm, sm);
   const sc = sun.shadow.camera; sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 5; sc.far = 140; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun); scene.add(sun.target); W.sun = sun;
   const fill = new THREE.DirectionalLight(0x9ab8ff, 0.45); fill.position.set(20, 15, 30); scene.add(fill);
@@ -150,7 +150,7 @@ export function buildWorld(scene, quality) {
     leaf: std(0x4f6b2f, { flatShading: true }), leaf2: std(0x6a7f34, { flatShading: true }), trunk: std(0x5b3b22),
     tent: std(0x7a2d2d, { side: THREE.DoubleSide }),
   };
-  const gt = groundTex(quality === 'low' ? 1024 : 2048);
+  const gt = groundTex(quality === 'high' ? 2048 : 1024);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0xffffff, map: gt.map || null, bumpMap: gt.bump || null, bumpScale: 2.5, roughness: 0.95 }));
   if (!gt.map) ground.material.color.set(0xa98b5c);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground); W.ground = ground;

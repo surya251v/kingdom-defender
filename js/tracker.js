@@ -28,16 +28,16 @@ export class Tracker {
       }
       return null;
     };
-    this.pose = await make(vision.PoseLandmarker, 'pose_landmarker_lite.task', REMOTE_MODELS.pose, { numPoses: 3, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }, 'body tracking');
-    this.hand = await make(vision.HandLandmarker, 'hand_landmarker.task', REMOTE_MODELS.hand, { numHands: 4, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 }, 'hand tracking');
-    this.face = await make(vision.FaceLandmarker, 'face_landmarker.task', REMOTE_MODELS.face, { numFaces: 2, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }, 'face tracking');
+    this.pose = await make(vision.PoseLandmarker, 'pose_landmarker_lite.task', REMOTE_MODELS.pose, { numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }, 'body tracking');
+    this.hand = await make(vision.HandLandmarker, 'hand_landmarker.task', REMOTE_MODELS.hand, { numHands: 2, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 }, 'hand tracking');
+    this.face = await make(vision.FaceLandmarker, 'face_landmarker.task', REMOTE_MODELS.face, { numFaces: 1, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }, 'face tracking');
     if (!this.pose) throw new Error('Body tracking could not start on this device.');
     this.ready = true;
     return { pose: !!this.pose, hand: !!this.hand, face: !!this.face };
   }
 
   async rebuild(which) {
-    const V = this.V; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 3 }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 4 }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: 2, outputFaceBlendshapes: true }] };
+    const V = this.V; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 1 }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 2 }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: 1, outputFaceBlendshapes: true }] };
     const [Cls, file, extra] = map[which];
     try { this[which] = await Cls.createFromOptions(this.fs, { baseOptions: { modelAssetPath: MODELS + file, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra }); this[which]._delegate = 'CPU'; }
     catch (e) { this[which] = null; }

@@ -36,7 +36,7 @@ export class BodyState {
     this.face = { vis: false, jaw: 0, smile: 0, brow: 0, browUp: 0, wide: 0, puff: 0, pucker: 0, fierce: 0, frown: 0, funnel: 0, blinkL: 0, blinkR: 0, mood: 'calm' };
     this.bow = { state: 'idle', t: 0, power: 0, maxP: 0, steady: 0, nockT: 0, bowHand: 'L', aim: v3(0, 0, -1), lastD: 0, coolT: 0 };
     this.guard = false; this.guardT = 0;
-    this.calib = null; this.calibBuf = []; this.lock = null;
+    this.calib = null; this.calibBuf = [];
     this.root = { crouch: 0, lateral: 0, run: 0, turn: 0, rise: 0 };
     this.events = []; this.hold = {}; this.latch = {}; this.knifeCd = 0; this.cmdT = 0;
     this.bob = { slow: null, last: 0, sign: 0, peak: 0, steps: [], lastFlip: 0 };
@@ -59,7 +59,7 @@ export class BodyState {
   // undefined means "that model did not run this frame".
   update(frame, t, dt) {
     this.frames++;
-    if (frame.poses !== undefined) frame.pose = this.pickPlayer(frame.poses, t);
+    if (frame.poses !== undefined) frame.pose = this.pickPlayer(frame.poses);
     if (frame.pose) this.updatePose(frame.pose, t, dt);
     this.present = t - this.tPose < 0.8;
     if (frame.hands !== undefined) this.updateHands(frame.hands || [], t);
@@ -70,36 +70,12 @@ export class BodyState {
     this.buildRig();
   }
 
-  // Lock onto the person who started: follow that body by its position and size, ignore others.
-  pickPlayer(poses, t) {
+  // Whoever is in front of the camera is the king: take the biggest, most central person in the picture.
+  pickPlayer(poses) {
     if (!poses || !poses.length) return null;
-    const box = (img) => { const sx = (img[11].x + img[12].x) / 2, sy = (img[11].y + img[12].y) / 2; return { x: sx, y: sy, s: Math.max(0.03, Math.hypot(img[11].x - img[12].x, img[11].y - img[12].y)) }; };
-    const L = this.lock;
-    if (!L) { // first sight: the person nearest the middle of the picture and largest
-      let best = null, bs = -1e9; for (const p of poses) { const b = box(p.img); const sc = b.s * 3 - Math.abs(b.x - 0.5) - Math.abs(b.y - 0.45) * 0.5; if (sc > bs) { bs = sc; best = p; } }
-      const b = box(best.img); this.lock = { ...b, t, home: { ...b } }; return best;
-    }
-    const gone = t - L.t; let best = null, bc = 1e9;
-    const prevOthers = this.others || []; const boxes = poses.map((p) => box(p.img));
-    poses.forEach((p, i) => {
-      const b = boxes[i]; const c = Math.hypot(b.x - L.x, b.y - L.y) / L.s + Math.abs(Math.log(b.s / L.s)) * 2;
-      // someone we already saw standing elsewhere is not the player, even if the player is out of sight
-      const known = gone > 0.05 && prevOthers.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 0.6 * o.s);
-      if (!known && c < bc) { bc = c; best = p; }
-    });
-    // allowed distance grows the longer the player has been out of sight
-    const lim = Math.min(3, 0.9 + gone * 2); // a person can only move so far between looks
-    const keepOthers = (chosen) => { const prev = this.others || []; this.others = boxes.filter((b, i) => poses[i] !== chosen).map((b) => ({ ...b })); if (!chosen) for (const o of prev) if (!this.others.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 0.6 * o.s)) this.others.push(o); };
-    if (!best || bc > lim) {
-      keepOthers(null);
-      if (gone > 4) { // long gone: accept whoever stands nearest the player's starting spot
-        let nb = null, nc = 1e9; const seen = prevOthers.filter((o) => o.seenT == null || true); for (const p of poses) { const b = box(p.img); if (seen.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 0.6 * o.s) && poses.length > 1) continue; const c = Math.hypot(b.x - L.home.x, b.y - L.home.y) / L.home.s + Math.abs(Math.log(b.s / L.home.s)) * 2; if (c < nc) { nc = c; nb = p; } }
-        if (nb && nc < 2.2) { const b = box(nb.img); Object.assign(L, b, { t }); return nb; }
-      }
-      return null;
-    }
-    keepOthers(best);
-    const b = box(best.img); L.x = L.x * 0.3 + b.x * 0.7; L.y = L.y * 0.3 + b.y * 0.7; L.s = L.s * 0.5 + b.s * 0.5; L.t = t;
+    if (poses.length === 1) return poses[0];
+    let best = null, bs = -1e9;
+    for (const p of poses) { const img = p.img; const x = (img[11].x + img[12].x) / 2; const sw = Math.hypot(img[11].x - img[12].x, img[11].y - img[12].y); const sc = sw * 3 - Math.abs(x - 0.5); if (sc > bs) { bs = sc; best = p; } }
     return best;
   }
 
@@ -191,13 +167,11 @@ export class BodyState {
         const w = h.img[0];
         const dl = Math.hypot(w.x - img[15].x, w.y - img[15].y), dr = Math.hypot(w.x - img[16].x, w.y - img[16].y);
         side = dl < dr ? 'L' : 'R'; h._d = Math.min(dl, dr);
-        if (h._d > 0.22) h._skip = true; // someone else's hand
       }
       if (this.o.swap) side = side === 'L' ? 'R' : 'L';
       return { h, side };
     }).sort((a, b) => (a.h._d ?? 0) - (b.h._d ?? 0));
     for (const c of cand) {
-      if (c.h._skip) continue;
       let S = c.side; if (used[S]) S = S === 'L' ? 'R' : 'L'; if (used[S]) continue; used[S] = true;
       const w = c.h.world; if (!w || !w[17]) continue;
       const d = vsub(toKing(w[5]), toKing(w[17]));
@@ -257,7 +231,7 @@ export class BodyState {
     if (!list.length) return null; if (!this.img || !this.present || list.length === 1) return list[0];
     const n = this.img[0]; let best = null, bd = 1e9;
     for (const f of list) { const p = f.lm ? f.lm[1] : null; const d = p ? Math.hypot(p.x - n.x, p.y - n.y) : 1; if (d < bd) { bd = d; best = f; } }
-    return bd < 0.2 ? best : null;
+    return best;
   }
 
   velocity(S) {
