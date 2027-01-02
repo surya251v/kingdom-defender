@@ -38,4 +38,5 @@ const jumpSeq = [{ s: 0.15, p: { dy: 0.03 } }, { s: 0.35, p: { dy: -0.08 } }, { 
 { const { ev } = run([still, { s: 0.6, p: { handsUp: true } }, { s: 0.6, p: {} }]); ok(count(ev, 'jump') === 1, `both hands up = jump: ${ev.join(',')}`); }
 { const { ev } = run([still, { s: 3, p: runLegs }, ...jumpSeq, { s: 2, p: runLegs }]); const e = ev.filter((x) => x !== 'calibrated'); ok(count(e, 'jump') === 1 && e.length === 1, `running then jumping: ${e.join(',')}`); }
 { const m = new Motion(); run([still], m); const { ev } = run([{ s: 1, p: null }, { s: 1, p: {} }], m); ok(!ev.length, 'losing and finding the player sends no moves'); }
+{ const { m, ev } = run([{ s: 7, p: runLegs }]); ok(ev.includes('calibrated') && m.cal, `finds a player who keeps running on the spot (after a few seconds)`); }
 process.exit(fails ? 1 : 0);

@@ -52,6 +52,17 @@
     .how li { padding: 4px 0; font-size: 12.5px; } .ic { width: 28px; height: 28px; font-size: 16px; } .row { margin: 5px 0; } .small { font-size: 11px; }
     .stats { gap: 6px; margin: 8px 0; } .stat { padding: 6px; } .stat b { font-size: 18px; } .work { padding: 8px 10px; }
   }
+  #rotate { position: absolute; left: 50%; bottom: calc(12px + var(--sab)); transform: translateX(-50%); z-index: 20; width: min(94vw, 460px); display: flex; gap: 10px; align-items: center;
+    background: rgba(44,16,8,.94); border: 1px solid var(--edge); border-radius: 16px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 14px; }
+  #rotate .btn { width: auto; margin: 0; padding: 9px 12px; font-size: 14px; white-space: nowrap; text-align: center; }
+  #rotate .rot { font-size: 28px; display: inline-block; animation: turn 2.2s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (max-height: 380px) and (orientation: landscape) {
+    h1 { font-size: 28px; } .tag { display: none; } .btn small { display: none; } .btn { padding: 7px 11px; margin: 4px 0; }
+    .card > .menu-grid > div:last-child .small { display: none; } .how li { padding: 3px 0; font-size: 12px; } .ic { width: 24px; height: 24px; font-size: 14px; }
+    #calib .ring { width: 64px; height: 64px; margin: 6px auto; } #calib .ring span { width: 50px; height: 50px; font-size: 22px; }
+    .chip { padding: 3px 7px; min-width: 46px; font-size: 11px; } .chip b { font-size: 14px; } #pip { bottom: calc(46px + var(--sab)); width: 20vmin; min-width: 96px; }
+  }
   #err { color: #ffb4a0; font-size: 13px; margin-top: 6px; }
   /* HUD */
   #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
@@ -71,7 +82,7 @@
   @keyframes pop { from { transform: translate(-50%,-50%) scale(1.35); } to { transform: translate(-50%,-50%) scale(1); } }
   #toast { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: clamp(16px, 4vmin, 26px); font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); opacity: 0; transition: opacity .3s; text-align: center; white-space: nowrap; }
   #toast.on { opacity: 1; }
-  #hint { position: absolute; left: 50%; bottom: calc(14px + var(--sab)); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge); padding: 8px 14px; border-radius: 14px; font-size: 14px; max-width: 80vw; text-align: center; opacity: 0; transition: opacity .3s; }
+  #hint { position: absolute; left: 50%; bottom: calc(66px + var(--sab)); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge); padding: 8px 14px; border-radius: 14px; font-size: 14px; max-width: 80vw; text-align: center; opacity: 0; transition: opacity .3s; }
   #hint.on { opacity: 1; }
   #work { position: absolute; left: calc(12px + var(--sal)); bottom: calc(12px + var(--sab)); display: flex; gap: 6px; }
   .chip { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 5px 9px; font-size: 12px; color: var(--dim); text-align: center; min-width: 54px; }
@@ -129,6 +140,7 @@
   </div>
   <div id="pip" class="off"><video id="cam" playsinline muted autoplay></video><canvas id="pipc"></canvas><div id="pipTag">you</div></div>
   <div id="count" class="hide serif"></div>
+  <div id="rotate" class="hide"><span class="rot">📱</span><div><b>Turn your phone sideways</b><div class="small">The game fills the whole screen sideways, best for casting to the TV.</div></div><button class="btn primary" id="rotateBtn">Go sideways</button></div>
 
   <div id="menu" class="screen">
     <div class="card">
@@ -164,7 +176,7 @@
 
   <div id="calib" class="screen hide" style="background:transparent;pointer-events:none">
     <div class="card" style="max-width:460px;text-align:center;pointer-events:auto">
-      <h2 class="serif" style="margin:0;color:var(--gold)">Stand where I can see you</h2>
+      <h2 class="serif" id="calibHead" style="margin:0;color:var(--gold)">Stand where I can see you</h2>
       <div class="ring" id="ring"><span>🧍</span></div>
       <p class="small" id="calibTxt">Step back until your head, hips and knees are in the picture, then hold still for a moment.</p>
     </div>

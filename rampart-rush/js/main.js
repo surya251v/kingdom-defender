@@ -51,18 +51,25 @@ const tiger = new Tiger(); scene.add(tiger.root);
 const blobShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: TX.blob(), transparent: true, depthWrite: false })); blobShadow.rotation.x = -Math.PI / 2; blobShadow.visible = false; scene.add(blobShadow);
 const sound = new Sound(); sound.on = S.sound === '1';
 
+const appEl = $('app');
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight; renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  const w = appEl.clientWidth || window.innerWidth, h = appEl.clientHeight || window.innerHeight; renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   camera.aspect = w / h; baseFov = w >= h ? 60 : 78; camera.updateProjectionMatrix();
 }
 let baseFov = 60;
-window.addEventListener('resize', resize); if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+// phones report their new size a little late after turning, so look again a few times
+let wasWide = null;
+function onSize() { resize(); const wide = appEl.clientWidth > appEl.clientHeight; if (wasWide !== null && wide !== wasWide) onTurn(); wasWide = wide; paintRotate(); }
+function soon() { onSize(); for (const ms of [120, 350, 800]) setTimeout(onSize, ms); }
+window.addEventListener('resize', soon); if (window.visualViewport) window.visualViewport.addEventListener('resize', soon);
+window.addEventListener('orientationchange', soon); if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', soon);
+if (window.ResizeObserver) new ResizeObserver(onSize).observe(appEl);
 applyQuality();
 
 // ------------------------------------------------------------------ game state
 let mode = 'attract'; // attract (behind the menu), demo, touch, camera
 let game = new Game({ difficulty: 'normal', seed: 12345 }); let bot = new Bot(game, 0.25); game.start();
-let paused = false, countdown = 0, runT = 0, overT = 0, shake = 0, tigerX = 0, tigerBack = 30, lastStepCount = 0, footPh = 0;
+let paused = false, turnPause = false, resumeT = 0, countdown = 0, runT = 0, overT = 0, shake = 0, tigerX = 0, tigerBack = 30, lastStepCount = 0, footPh = 0;
 let motion = null, tracker = null, stream = null, lastLm = null, calibrating = false, lostT = 0;
 
 function newGame(m) {
@@ -105,11 +112,14 @@ $('again').onclick = () => { show('over', false); if (mode === 'camera') { newGa
 $('recal').onclick = () => { if (motion) { motion.reset(); lastStepCount = 0; calibrating = true; show('calib', true); } setPause(false); };
 $('camBtn').onclick = () => { S.pip = S.pip === '1' ? '0' : '1'; save(); $('pip').classList.toggle('off', S.pip !== '1'); };
 $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); };
-function setPause(on) { if (mode === 'attract' || game.state === 'over') return; paused = on; show('pause', on); sound.music(!on && mode !== 'attract'); }
-function toMenu() { stopCamera(); show('calib', false); $('count').classList.add('hide'); show('menu', true); paintMenu(); newGame('attract'); }
+function setPause(on) { if (mode === 'attract' || game.state === 'over' || turnPause) return; paused = on; show('pause', on); sound.music(!on && mode !== 'attract'); }
+function toMenu() { turnPause = false; resumeT = 0; stopCamera(); show('calib', false); $('count').classList.add('hide'); show('menu', true); paintMenu(); newGame('attract'); }
 function goFull() {
-  const d = document.documentElement; const req = d.requestFullscreen || d.webkitRequestFullscreen; if (!req || document.fullscreenElement) return;
-  try { const p = req.call(d, { navigationUI: 'hide' }); const lock = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not allowed */ } }; if (p && p.then) p.then(lock).catch(() => {}); else lock(); } catch (e) { /* not allowed */ }
+  const d = document.documentElement; const req = d.requestFullscreen || d.webkitRequestFullscreen;
+  const lockNow = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not allowed */ } };
+  if (document.fullscreenElement || document.webkitFullscreenElement) { lockNow(); return true; }
+  if (!req) return false;
+  try { const p = req.call(d, { navigationUI: 'hide' }); const lock = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not allowed */ } }; if (p && p.then) p.then(lock).catch(() => {}); else lock(); return true; } catch (e) { return false; }
 }
 let wake = null; async function keepAwake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* fine */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (mode === 'camera' || mode === 'touch')) keepAwake(); else if (document.visibilityState === 'hidden' && mode !== 'attract' && mode !== 'demo') setPause(true); });
@@ -135,8 +145,18 @@ async function startCamera() {
 }
 function stopCamera() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } $('pip').classList.add('off'); calibrating = false; motion = null; lastLm = null; }
 // turning the phone moves you in the picture, so find the standing spot again
-function onTurn() { setTimeout(resize, 250); if (mode === 'camera' && motion) { motion.reset(); lastStepCount = 0; if (game.state === 'run') hint('Phone turned. Hold still a moment while I find you again.', 3); else { calibrating = true; show('calib', true); } } }
-if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onTurn); else window.addEventListener('orientationchange', onTurn);
+// the game pauses, finds you again, then counts you back in
+function onTurn() {
+  if (mode !== 'camera' || !motion) return;
+  motion.reset(); lastStepCount = 0; calibrating = true; show('calib', true);
+  $('calibHead').textContent = 'Phone turned'; if (game.state === 'run') { paused = true; turnPause = true; sound.music(false); }
+}
+function paintRotate() {
+  const tall = appEl.clientHeight > appEl.clientWidth * 1.05; const busy = typeof game !== 'undefined' && game.state === 'run' && !paused && !calibrating && mode !== 'attract';
+  const on = tall && (isPhone || params.has('phone')) && !busy;
+  $('rotate').classList.toggle('hide', !on);
+}
+$('rotateBtn').onclick = () => { sound.init(); if (!goFull()) hint(/iPhone|iPad/i.test(navigator.userAgent) ? 'Turn the phone sideways. If the screen does not turn, open Control Center and switch off Rotation Lock.' : 'Turn the phone sideways. If the screen does not turn, switch on Auto-rotate in the quick settings.', 6); };
 
 const pipc = $('pipc'), pctx = pipc.getContext('2d');
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -160,7 +180,7 @@ function cameraStep(t, dt) {
   if (calibrating) {
     const p = motion.calibProgress; $('ring').style.background = `conic-gradient(var(--gold) ${p * 360}deg, rgba(255,255,255,.12) 0deg)`;
     $('calibTxt').textContent = !lm ? 'I can\'t see anyone yet. Prop the phone up sideways and step back into the picture.' : !motion.view.legs && motion.buf.length > 4 ? 'Step back a little more so I can see your knees, then hold still.' : 'Great, now hold still for a moment.';
-    if (evs.includes('calibrated')) { calibrating = false; show('calib', false); sound.cheer(); if (game.state === 'ready') startCountdown(); }
+    if (evs.includes('calibrated')) { calibrating = false; show('calib', false); $('calibHead').textContent = 'Stand where I can see you'; sound.cheer(); if (game.state === 'ready') startCountdown(); else if (turnPause) { resumeT = 3; $('count').textContent = '3'; $('count').classList.remove('hide'); } }
     return;
   }
   if (countdown > 0 || game.state !== 'run' || paused) return;
@@ -224,13 +244,18 @@ function finish() {
 }
 
 // ------------------------------------------------------------------ main loop
-let last = performance.now(), T = 0, fpsAcc = 0, fpsN = 0, fps = 60, lastScore = -1, lastPrompt = '';
+let frameN = 0, last = performance.now(), T = 0, fpsAcc = 0, fpsN = 0, fps = 60, lastScore = -1, lastPrompt = '';
 const camPos = new THREE.Vector3(0, 3, 6), camLook = new THREE.Vector3(0, 1.2, -10);
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(DTMAX, (now - last) / 1000); last = now; T += dt;
   fpsAcc += dt; fpsN++; if (fpsAcc >= 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; autoQuality(); if (params.has('stats')) $('stats').textContent = `${fps.toFixed(0)} fps · ${pr.toFixed(2)}x · ${shadows ? 'shadows' : 'no shadows'}${tracker ? ` · tracking ${tracker.ms.toFixed(0)} ms ${tracker.delegate}` : ''} · ${renderer.info.render.calls} calls`; }
   if (mode === 'camera') cameraStep(T, dt);
+  if (resumeT > 0) { // counting back in after the phone was turned
+    const b4 = Math.ceil(resumeT); resumeT -= dt; const af = Math.ceil(resumeT);
+    if (af !== b4) { $('count').textContent = af > 0 ? String(af) : 'Go!'; sound.beep(af <= 0); }
+    if (resumeT <= 0) { resumeT = 0; paused = false; turnPause = false; sound.music(true); setTimeout(() => $('count').classList.add('hide'), 500); }
+  }
   if (!paused) {
     if (countdown > 0) {
       const before = Math.ceil(countdown); countdown -= dt; const after = Math.ceil(countdown);
@@ -267,7 +292,7 @@ function frame(now) {
   sun.position.set(p.x - 14, 22, -p.dist + 16); sun.target.position.set(p.x, 0, -p.dist - 4);
   world.update(game, camera, T, paused ? 0 : dt);
   sound.setWind && sound.ctx && sound.setWind(v); sound.setTempo(112 + Math.min(1, (game.speed - 9) / 16) * 26);
-  hud(dt);
+  hud(dt); if ((frameN = (frameN + 1) % 20) === 0) paintRotate();
   renderer.render(scene, camera);
 }
 
@@ -296,4 +321,5 @@ function autoQuality() {
 if (params.get('mode') === 'demo') { show('menu', false); newGame('demo'); }
 else if (params.get('mode') === 'touch') { show('menu', false); newGame('touch'); }
 requestAnimationFrame(frame);
-window.__rr = { scene, world, get game() { return game; }, get T() { return T; }, get countdown() { return countdown; }, get mode() { return mode; }, get fps() { return fps; }, get pr() { return pr; }, renderer, newGame, setPause };
+window.__rr = { scene, world, get game() { return game; }, get T() { return T; }, get countdown() { return countdown; }, get mode() { return mode; }, get fps() { return fps; }, get pr() { return pr; }, renderer, newGame, setPause, get state() { return { paused, turnPause, calibrating, resumeT, countdown }; },
+  stubCamera(fn) { motion = new Motion(); tracker = { detect: () => fn(performance.now() / 1000), ms: 0, delegate: 'test' }; newGame('camera'); calibrating = true; show('calib', true); } }; // for tests only

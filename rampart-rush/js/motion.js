@@ -12,7 +12,7 @@ export class Motion {
     this.cal = null; this.buf = []; this.events = []; this.present = false; this.lastSeen = -9;
     this.latch = { jump: false, duck: false, lean: 0, hands: false }; this.lastJump = -9; this.lastDuck = -9; this.lastLane = -9;
     this.ducking = false; this.run = 0; this.steps = 0; this.stepTimes = []; this.knee = 0; this.arm = 0; this.bob = { slow: null, sign: 0, last: 0 };
-    this.view = { rise: 0, drop: 0, tilt: 0, shift: 0, legs: false }; this.t = 0; this.calibProgress = 0;
+    this.view = { rise: 0, drop: 0, tilt: 0, shift: 0, legs: false }; this.t = 0; this.calibProgress = 0; this.calStart = null;
   }
   take() { const e = this.events; this.events = []; return e; }
   push(type) { this.events.push(type); }
@@ -34,6 +34,7 @@ export class Motion {
 
     // --- find the standing position: hold still for a moment
     if (!this.cal) {
+      if (this.calStart == null) this.calStart = t;
       this.buf.push({ shx: sh.x, shy: sh.y, hip: hipsOk ? hp.y : null, sw, t });
       while (this.buf.length && t - this.buf[0].t > 1.0) this.buf.shift();
       const b = this.buf; const m = (f) => b.reduce((s, q) => s + f(q), 0) / b.length;
@@ -41,7 +42,9 @@ export class Motion {
       if (b.length >= 8 && span > 0.85) {
         const my = m((q) => q.shy), msw = m((q) => q.sw);
         const spread = Math.max(...b.map((q) => Math.abs(q.shy - my))) / msw;
-        if (spread < 0.16) {
+        // a still stance is best, but if someone keeps moving (say, running on the spot) accept a looser one after a few seconds
+        const allow = 0.16 + clamp((t - this.calStart - 2.5) / 3, 0, 1) * 0.34;
+        if (spread < allow) {
           const hips = b.filter((q) => q.hip != null);
           this.cal = { x: m((q) => q.shx), shy: my, sw: msw, hip: hips.length >= b.length * 0.7 ? hips.reduce((s, q) => s + q.hip, 0) / hips.length : null };
           this.push('calibrated');
