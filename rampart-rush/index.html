@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#3a1408">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rampart Rush">
+<title>Rampart Rush</title>
+<meta name="description" content="A 3D running game you play with your body through the front camera. Run on the spot along palace walls over a lake at sunset, jump hurdles and gaps, duck under beams and lean to change lanes while a tiger chases you. Counts your jumps, squats and running time.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root { --gold: #f4c862; --gold2: #d99a2b; --ink: #fff8ea; --dim: #f0dcc0; --panel: rgba(44, 16, 8, 0.78); --edge: rgba(244, 200, 98, 0.5);
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #2a0f06; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; touch-action: none; }
+  #app { position: fixed; inset: 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .serif { font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif; }
+  .hide { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  /* panels */
+  .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; padding: calc(10px + var(--sat)) calc(12px + var(--sar)) calc(10px + var(--sab)) calc(12px + var(--sal));
+    background: radial-gradient(ellipse at 50% 40%, rgba(40,12,4,0.25), rgba(20,6,2,0.72)); }
+  .card { background: var(--panel); border: 1px solid var(--edge); border-radius: 22px; box-shadow: 0 18px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    padding: 18px 22px; max-width: 880px; width: 100%; max-height: 100%; overflow: auto; }
+  h1 { margin: 0; font-size: clamp(34px, 7vmin, 64px); letter-spacing: 1px; font-weight: 700; color: var(--gold); text-shadow: 0 3px 0 #7a2b0a, 0 8px 24px rgba(0,0,0,.6); line-height: 1; }
+  .tag { margin: 6px 0 12px; color: var(--dim); font-size: clamp(13px, 2.6vmin, 17px); }
+  .menu-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; align-items: start; }
+  @media (orientation: portrait) { .menu-grid { grid-template-columns: 1fr; } }
+  .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 13px 16px; margin: 8px 0; font-size: 17px; font-weight: 700; background: rgba(255,255,255,.08); border: 1px solid var(--edge); text-align: left; }
+  .btn.primary { background: linear-gradient(180deg, #ffd777, #e39a2a); color: #3a1406; border: 0; box-shadow: 0 6px 18px rgba(227,154,42,.35); font-size: 19px; }
+  .btn small { display: block; font-weight: 500; font-size: 12px; opacity: .8; margin-top: 2px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; font-size: 13px; color: var(--dim); }
+  .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 11px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 6px 11px; font-size: 13px; color: var(--dim); }
+  .seg button.on { background: var(--gold); color: #3a1406; font-weight: 700; }
+  .how { list-style: none; padding: 0; margin: 0; }
+  .how li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(244,200,98,.15); font-size: 14px; }
+  .how li b { color: var(--gold); }
+  .ic { width: 34px; height: 34px; flex: none; border-radius: 10px; background: rgba(244,200,98,.15); display: flex; align-items: center; justify-content: center; font-size: 19px; }
+  .small { font-size: 12px; color: var(--dim); opacity: .85; line-height: 1.4; }
+  .best { font-size: 13px; color: var(--gold); margin-top: 8px; }
+  @media (max-height: 520px) and (orientation: landscape) {
+    .card { padding: 12px 16px; border-radius: 18px; } h1 { font-size: 34px; } .tag { margin: 4px 0 6px; font-size: 12.5px; }
+    .btn { padding: 8px 12px; margin: 5px 0; font-size: 15px; } .btn.primary { font-size: 16px; } .btn small { font-size: 11px; }
+    .how li { padding: 4px 0; font-size: 12.5px; } .ic { width: 28px; height: 28px; font-size: 16px; } .row { margin: 5px 0; } .small { font-size: 11px; }
+    .stats { gap: 6px; margin: 8px 0; } .stat { padding: 6px; } .stat b { font-size: 18px; } .work { padding: 8px 10px; }
+  }
+  #err { color: #ffb4a0; font-size: 13px; margin-top: 6px; }
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .tl { position: absolute; left: calc(12px + var(--sal)); top: calc(8px + var(--sat)); text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+  #score { font-size: clamp(24px, 5vmin, 40px); font-weight: 800; color: #fff; letter-spacing: .5px; }
+  #sub { font-size: 14px; color: var(--gold); font-weight: 700; }
+  .tr { position: absolute; right: calc(10px + var(--sar)); top: calc(8px + var(--sat)); display: flex; gap: 8px; pointer-events: auto; }
+  .round { width: 42px; height: 42px; border-radius: 50%; background: var(--panel); border: 1px solid var(--edge); font-size: 18px; display: flex; align-items: center; justify-content: center; }
+  #chase { position: absolute; top: calc(10px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(38vw, 260px); text-align: center; opacity: 0; transition: opacity .3s; }
+  #chase.on { opacity: 1; }
+  #chase .lbl { font-size: 13px; font-weight: 700; color: #ffd0a0; text-shadow: 0 2px 4px #000; }
+  .bar { height: 10px; border-radius: 6px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.25); overflow: hidden; margin-top: 3px; }
+  .bar > i { display: block; height: 100%; width: 50%; background: linear-gradient(90deg, #ff4d2e, #ffb13b); border-radius: 6px; transition: width .2s; }
+  #prompt { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(1); font-size: clamp(34px, 11vmin, 92px); font-weight: 900; letter-spacing: 3px; color: #fff3cf;
+    text-shadow: 0 4px 0 #a3420f, 0 10px 30px rgba(0,0,0,.6); opacity: 0; transition: opacity .12s; white-space: nowrap; }
+  #prompt.on { opacity: 1; animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: translate(-50%,-50%) scale(1.35); } to { transform: translate(-50%,-50%) scale(1); } }
+  #toast { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: clamp(16px, 4vmin, 26px); font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); opacity: 0; transition: opacity .3s; text-align: center; white-space: nowrap; }
+  #toast.on { opacity: 1; }
+  #hint { position: absolute; left: 50%; bottom: calc(14px + var(--sab)); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge); padding: 8px 14px; border-radius: 14px; font-size: 14px; max-width: 80vw; text-align: center; opacity: 0; transition: opacity .3s; }
+  #hint.on { opacity: 1; }
+  #work { position: absolute; left: calc(12px + var(--sal)); bottom: calc(12px + var(--sab)); display: flex; gap: 6px; }
+  .chip { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 5px 9px; font-size: 12px; color: var(--dim); text-align: center; min-width: 54px; }
+  .chip b { display: block; font-size: 17px; color: #fff; }
+  #runMeter { position: absolute; right: calc(12px + var(--sar)); bottom: calc(12px + var(--sab)); width: 150px; text-align: right; }
+  #runMeter .lbl { font-size: 12px; color: var(--dim); text-shadow: 0 1px 3px #000; }
+  #runMeter .bar > i { background: linear-gradient(90deg, #5fd38a, #c8ff7a); }
+  #hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px 50px rgba(200, 20, 0, 0); transition: box-shadow .3s; z-index: 4; }
+  /* camera preview */
+  #pip { position: absolute; right: calc(12px + var(--sar)); bottom: calc(58px + var(--sab)); width: 22vmin; min-width: 110px; max-width: 190px; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; border: 2px solid var(--edge); background: #000; z-index: 6; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  #pip.off { width: 2px; min-width: 2px; height: 2px; border: 0; opacity: .01; }
+  #cam, #pipc { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #cam { transform: scaleX(-1); }
+  #pipTag { position: absolute; left: 6px; top: 4px; font-size: 10px; background: rgba(0,0,0,.55); padding: 1px 6px; border-radius: 6px; color: #d8ffd8; }
+  /* calibrate + countdown */
+  #calib .ring { width: 90px; height: 90px; margin: 10px auto; border-radius: 50%; background: conic-gradient(var(--gold) 0deg, rgba(255,255,255,.12) 0deg); display: flex; align-items: center; justify-content: center; }
+  #calib .ring span { width: 70px; height: 70px; border-radius: 50%; background: #2c1008; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  #count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(60px, 22vmin, 180px); font-weight: 900; color: #fff3cf; text-shadow: 0 6px 0 #a3420f, 0 14px 40px rgba(0,0,0,.6); z-index: 8; pointer-events: none; }
+  /* results */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .stat { background: rgba(255,255,255,.06); border: 1px solid rgba(244,200,98,.25); border-radius: 14px; padding: 9px; text-align: center; }
+  .stat b { display: block; font-size: 22px; color: #fff; }
+  .stat span { font-size: 12px; color: var(--dim); }
+  .work { background: linear-gradient(180deg, rgba(95,211,138,.15), rgba(95,211,138,.05)); border: 1px solid rgba(95,211,138,.45); border-radius: 16px; padding: 10px 12px; margin: 8px 0; }
+  .work h3 { margin: 0 0 6px; font-size: 15px; color: #b6ffcf; }
+  .btnrow { display: flex; gap: 10px; } .btnrow .btn { text-align: center; }
+  #stats { position: absolute; left: calc(12px + var(--sal)); top: calc(72px + var(--sat)); font-size: 10px; color: rgba(255,255,255,.6); text-shadow: 0 1px 2px #000; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="hurt"></div>
+
+  <div id="hud" class="hide">
+    <div class="tl"><div id="score">0</div><div id="sub">🪙 0 · 0 m</div></div>
+    <div id="chase"><div class="lbl">🐅 The tiger is close!</div><div class="bar"><i id="chaseBar"></i></div></div>
+    <div id="prompt">JUMP</div>
+    <div id="toast"></div>
+    <div id="work" class="hide">
+      <div class="chip"><b id="wTime">0:00</b>running</div>
+      <div class="chip"><b id="wSteps">0</b>steps</div>
+      <div class="chip"><b id="wJumps">0</b>jumps</div>
+      <div class="chip"><b id="wSquats">0</b>squats</div>
+      <div class="chip"><b id="wKcal">0</b>kcal est.</div>
+    </div>
+    <div id="runMeter" class="hide"><div class="lbl" id="runLbl">Run on the spot!</div><div class="bar"><i id="runBar"></i></div></div>
+    <div id="hint"></div>
+    <div id="stats"></div>
+  </div>
+  <div class="tr" id="topBtns" style="z-index:7">
+    <button class="round hide" id="pauseBtn" title="Pause">⏸</button>
+    <button class="round hide" id="camBtn" title="Camera preview">📷</button>
+    <button class="round" id="fsBtn" title="Full screen">⛶</button>
+  </div>
+  <div id="pip" class="off"><video id="cam" playsinline muted autoplay></video><canvas id="pipc"></canvas><div id="pipTag">you</div></div>
+  <div id="count" class="hide serif"></div>
+
+  <div id="menu" class="screen">
+    <div class="card">
+      <div class="menu-grid">
+        <div>
+          <h1 class="serif">Rampart Rush</h1>
+          <div class="tag">Race the tiger along the palace walls. Your body is the controller, and every run is a workout.</div>
+          <button class="btn primary" id="startCam">🏃 Start with my camera<small>Phone sideways, propped up, 2 to 3 steps back</small></button>
+          <button class="btn" id="startTouch">👆 Play with touch or keys<small>Swipe, or use the arrow keys and space</small></button>
+          <button class="btn" id="startDemo">▶ Watch a demo</button>
+          <div id="err"></div>
+          <div class="row">Difficulty <span class="seg" id="diffSeg"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></span></div>
+          <div class="row">Picture <span class="seg" id="qualSeg"><button data-v="auto">Auto</button><button data-v="hd">Sharpest</button><button data-v="fast">Fastest</button></span>
+            <span class="seg" id="sndSeg"><button data-v="1">🔊 On</button><button data-v="0">Off</button></span></div>
+          <div class="best" id="bestLine"></div>
+        </div>
+        <div>
+          <ul class="how">
+            <li><span class="ic">🏃</span><div><b>Run on the spot</b> to run at full speed. Stop and the tiger catches up.</div></li>
+            <li><span class="ic">⬆️</span><div><b>Jump</b> over hurdles and broken gaps in the wall. (Both hands up works too.)</div></li>
+            <li><span class="ic">⬇️</span><div><b>Duck or squat</b> to slide under hanging beams. Stay down to keep sliding.</div></li>
+            <li><span class="ic">↔️</span><div><b>Lean or step left and right</b> to change lanes and miss the stone pillars.</div></li>
+            <li><span class="ic">🪙</span><div><b>Grab the gold coins</b> and the rare green gems for extra points.</div></li>
+          </ul>
+          <div class="small" style="margin-top:8px">Clear a space, wear shoes, and rest whenever you need to. The camera picture stays on this phone; it is not sent anywhere.</div>
+          <div class="small" id="today" style="margin-top:6px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="screen hide"><div class="card" style="max-width:420px;text-align:center"><h2 class="serif" style="margin:0;color:var(--gold)">Getting ready</h2><p id="loadTxt" class="small">Opening the camera</p></div></div>
+
+  <div id="calib" class="screen hide" style="background:transparent;pointer-events:none">
+    <div class="card" style="max-width:460px;text-align:center;pointer-events:auto">
+      <h2 class="serif" style="margin:0;color:var(--gold)">Stand where I can see you</h2>
+      <div class="ring" id="ring"><span>🧍</span></div>
+      <p class="small" id="calibTxt">Step back until your head, hips and knees are in the picture, then hold still for a moment.</p>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hide"><div class="card" style="max-width:420px">
+    <h2 class="serif" style="margin:0 0 6px;color:var(--gold)">Paused</h2>
+    <button class="btn primary" id="resume" style="text-align:center">Keep running</button>
+    <button class="btn" id="recal" style="text-align:center">Find me again (camera)</button>
+    <button class="btn" id="quit" style="text-align:center">Back to the menu</button>
+  </div></div>
+
+  <div id="over" class="screen hide"><div class="card" style="max-width:640px">
+    <h2 class="serif" id="overTitle" style="margin:0;color:var(--gold);font-size:clamp(26px,5vmin,40px)">The tiger caught you!</h2>
+    <div class="small" id="overSub"></div>
+    <div class="stats">
+      <div class="stat"><b id="oScore">0</b><span>score</span></div>
+      <div class="stat"><b id="oDist">0 m</b><span>distance</span></div>
+      <div class="stat"><b id="oCoins">0</b><span>coins</span></div>
+    </div>
+    <div class="work" id="oWork">
+      <h3>Your workout</h3>
+      <div class="stats" style="grid-template-columns:repeat(4,1fr);margin:6px 0">
+        <div class="stat"><b id="oTime">0:00</b><span>running</span></div>
+        <div class="stat"><b id="oJumps">0</b><span>jumps</span></div>
+        <div class="stat"><b id="oSquats">0</b><span>squats / ducks</span></div>
+        <div class="stat"><b id="oSteps">0</b><span>steps</span></div>
+      </div>
+      <div class="small" id="oKcal"></div>
+      <div class="small" id="oCheer" style="margin-top:4px"></div>
+    </div>
+    <div class="btnrow"><button class="btn primary" id="again">Run again</button><button class="btn" id="toMenu">Menu</button></div>
+  </div></div>
+</div>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.js" } }</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

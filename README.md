@@ -1,5 +1,7 @@
 # Kingdom Defender
 
+> Also in this repository: **Rampart Rush**, a camera running game: [play it](https://surya251v.github.io/kingdom-defender/rampart-rush/) ([about](rampart-rush/README.md)).
+
 A 3D battle game you play with your whole body through the phone's front camera.
 You are the king. Six rival kingdoms march on your fort in waves: foot soldiers, spearmen,
 shield bearers, archers, horse riders, war elephants and their commanders. No guns: only swords,
