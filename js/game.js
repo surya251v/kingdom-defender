@@ -1,8 +1,10 @@
 // Kingdom Defender - the battle: waves of rival kingdoms, combat, powers and effects.
-import * as THREE from '../lib/three.module.js';
+import * as THREE from 'three';
 import { King, buildArrowMesh } from './king.js';
 import { createEnemy, animateEnemy, setFlash, TYPES } from './enemies.js';
-import { buildWorld, dustTexture, glowTexture } from './world.js';
+import { buildWorld } from './world.js';
+import { sprite as spriteTex } from './textures.js';
+import { Dino } from './mount.js';
 import { segHitsCapsule, segSegDist2 } from './geom.js';
 
 export const DIFF = {
@@ -54,7 +56,8 @@ export class Game {
     this.world = buildWorld(scene, this.opts.quality);
     this.king = new King(); scene.add(this.king.root); this.king.setSwordHand(this.opts.swordHand);
     this.M = this.king.M;
-    this.dustTex = dustTexture(); this.glowTex = glowTexture(); this.sparkTex = glowTexture('rgba(255,255,220,1)', 'rgba(255,160,40,0)');
+    this.dustTex = spriteTex('dust'); this.glowTex = spriteTex('glow'); this.sparkTex = spriteTex('glow'); this.flashTex = spriteTex('flash'); this.starTex = spriteTex('star');
+    this.petalTex = spriteTex('petal'); this.flameTex = spriteTex('flame'); this.bloodTex = spriteTex('blood'); this.smokeTex = spriteTex('smoke');
     this.particles = []; this.projectiles = []; this.rings = []; this.allies = [];
     this.arrowProto = buildArrowMesh(this.M); this.enemyArrowProto = buildArrowMesh(this.M, 0x3b2a1a);
     this.knifeProto = this.makeKnife();
@@ -86,6 +89,8 @@ export class Game {
     this.king.root.position.set(0, 0, 0); this.king.root.rotation.set(0, 0, 0);
     this.king.state.y = 0; this.king.state.vy = 0; this.king.state.air = false;
     this.camPos = new THREE.Vector3(0, 3, 6); this.camLook = new THREE.Vector3(0, 1.3, -4);
+    this.streak = 0; this.rewardIdx = 0; this.superJumpT = 0; this.rideT = 0; this.freeze = 0; this.stompCd = 0;
+    if (this.dino) { this.king.root.remove(this.dino.root); } this.king.state.mount = 0;
     this.firstSword = true; this.stats = { slashHits: 0, arrows: 0, knives: 0, roars: 0, dodges: 0, blocks: 0, jumps: 0 };
     this.world.setKingdom(KINGDOMS[0]);
   }
@@ -150,7 +155,8 @@ export class Game {
     const waiting = !body.present && this.state !== 'over';
     if (waiting && this.state !== 'ready') { this.hooks.msg('Step back into view so I can see you'); }
     else this.hooks.msg('');
-    const ets = waiting ? 0 : (this.hawkT > 0 ? 0.35 : 1);
+    this.freeze = Math.max(0, this.freeze - dt);
+    const ets = waiting ? 0 : (this.hawkT > 0 ? 0.35 : 1) * (this.freeze > 0 ? 0.06 : 1);
     this.hawkT = Math.max(0, this.hawkT - dt);
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
     this.invuln = Math.max(0, this.invuln - dt);
@@ -203,7 +209,7 @@ export class Game {
     const run = over ? 0 : (info.run || 0), turn = over ? 0 : (info.turn || 0);
     this.heading += turn * 1.5 * dt;
     const f = this.forwardVec(), r = this.rightVec();
-    let spd = run * 4.6;
+    let spd = run * 4.6 * (this.rideT > 0 ? 1.6 : 1);
     this.base.addScaledVector(f, spd * dt);
     const lat = clamp(info.lateral || 0, -2, 2);
     if (Math.abs(lat) > 0.95) { const s = Math.sign(lat) * Math.min(1, Math.abs(lat) - 0.95) * 3; this.base.addScaledVector(r, s * dt); spd += Math.abs(s); }
@@ -214,10 +220,22 @@ export class Game {
     kr.rotation.y = this.heading;
     const jump = ev.some((e) => e.type === 'jump');
     if (jump) { this.stats.jumps++; this.sfx.play('jump'); }
-    this.king.pose(body.rig, { crouch: info.crouch, jump, speed: spd }, dt, this.time);
+    this.superJumpT = Math.max(0, this.superJumpT - dt);
+    const jumpPower = this.superJumpT > 0 ? 9.5 : this.rideT > 0 ? 6 : 4.3;
+    this.king.pose(body.rig, { crouch: info.crouch, jump, speed: spd, jumpPower }, dt, this.time);
+    if (this.king.state.landed) { this.king.state.landed = false; if (this.king.state.bigJump) this.groundStomp(); }
+    if (this.rideT > 0) {
+      this.rideT -= dt; this.dino.update(dt, spd, this.time, ev.some((e) => e.type === 'roar'));
+      this.stompCd -= dt;
+      if (this.stompCd <= 0) { const kp = this.king.root.position, f = this.forwardVec(); for (const e of this.enemies) { if (e.dead) continue; const d = e.root.position.clone().sub(kp).setY(0); const fwd = d.dot(f); if (d.length() < 3.0 && fwd > -0.5) { this.stompCd = 0.45; e.vel.addScaledVector(d.normalize(), 6).add(V().set(0, 3, 0)); this.damage(e, 3, 'dino'); this.sfx.play('hit'); this.flash(this.enemyCenter(e), 1.2); this.shake = Math.max(this.shake, 0.2); } } }
+      if (this.rideT <= 0) { this.dismount(); this.hooks.banner('The dinosaur returns to the forest', '', 1600); }
+    }
     this.king.weapons(body, this.fury, this.time);
+    this.king.expression(body.face, dt);
     this.kingSpeed = spd;
   }
+
+  isGuarding() { return this.king.shield.visible && this.king.guardK > 0.45; }
 
   kingCapsule() {
     const p = this.king.root.position, st = this.king.state;
@@ -338,6 +356,7 @@ export class Game {
     if (speed > thr) { if (!this.swingOn) { this.swingOn = true; this.swingId++; this.sfx.play('swish', { speed }); this.trailStart(); } this.swingOffT = 0; }
     else if (this.swingOn) { this.swingOffT += dt; if (this.swingOffT > 0.1) this.swingOn = false; }
     if (this.swingOn) this.trailAdd(T.hilt, T.tip);
+    if (this.fury && k.sword.visible) this.flames(T.hilt, T.tip, this.swingOn ? 3 : 1);
     if (!this.swingOn || speed < thr * 0.8) return;
     const dmg = (1 + clamp((speed - thr) / 4, 0, 2)) * (this.fury ? 1.5 : 1);
     const mid0 = V().lerpVectors(T.pHilt, T.hilt, 0.5), mid1 = V().lerpVectors(T.pTip, T.tip, 0.5);
@@ -353,7 +372,7 @@ export class Game {
         e.vel.addScaledVector(push, kb).add(V().set(0, e.type === 'elephant' ? 0 : 1.2, 0));
         if (e.state === 'windup') { e.state = 'stun'; e.stun = 0.9; this.hooks.float('Parry!', this.enemyCenter(e).add(V().set(0, 1, 0)), 'good'); this.score += 50; }
         this.sfx.play(blocked ? 'clang' : 'hit');
-        this.sparks(T.tip.clone().lerp(T.hilt, 0.35), blocked ? 14 : 8);
+        this.sparks(T.tip.clone().lerp(T.hilt, 0.35), blocked ? 14 : 10); this.flash(T.tip.clone().lerp(T.hilt, 0.35), blocked ? 0.9 : 1.2); this.hitStop(0.045);
         this.damage(e, d, 'sword'); this.stats.slashHits++;
         if (blocked) this.hooks.float('Blocked', this.enemyCenter(e).add(V().set(0, 0.9, 0)), 'warn');
         this.shake = Math.max(this.shake, 0.12);
@@ -383,17 +402,56 @@ export class Game {
 
   ko(e, src) {
     e.dead = true; e.removeT = 0; this.kos++;
-    const pts = Math.round(e.T.score * this.mult() * (e.boss ? 1 : 1)); this.score += pts; this.rage = Math.min(100, this.rage + 10);
+    const pts = Math.round(e.T.score * this.mult()); this.score += pts; this.rage = Math.min(100, this.rage + 10);
     this.hooks.float(`+${pts}`, this.enemyCenter(e).add(V().set(0, 1.1, 0)), e.boss ? 'big' : 'pts');
-    if (e.type === 'elephant' || e.type === 'rider') { e.state = 'flee'; e.fleeT = 0; this.sfx.play(e.type === 'elephant' ? 'trumpet' : 'ko'); if (e.rider) e.rider.root.visible = e.type === 'rider' ? false : e.rider.root.visible; if (e.type === 'rider') this.puff(this.enemyCenter(e), 14); }
-    else { e.state = 'down'; const push = e.root.position.clone().sub(this.king.root.position).setY(0).normalize(); e.vel.addScaledVector(push, 3).add(V().set(0, 3.5, 0)); e.spin = (Math.random() - 0.5) * 8; this.sfx.play('ko'); }
-    if (e.boss) { this.hooks.banner(`${e.boss.name} is defeated!`, 'The enemy army falls back', 2200); this.shake = 0.6; this.score += 0; this.boss = null; }
+    const c = this.enemyCenter(e);
+    this.flash(c, e.type === 'elephant' ? 3 : 1.6); this.stars(c.clone().add(V().set(0, 0.6, 0)), 6);
+    if (src === 'sword' && e.type !== 'elephant') this.blood(c, e);
+    if (e.type !== 'elephant') this.sfx.play('deathCry', { pitch: e.type === 'boss' ? 0.7 : 0.85 + Math.random() * 0.5, kind: Math.random() * 3 | 0 });
+    if (e.type === 'elephant' || e.type === 'rider') { e.state = 'flee'; e.fleeT = 0; this.sfx.play(e.type === 'elephant' ? 'trumpet' : 'ko'); if (e.rider && e.type === 'rider') e.rider.root.visible = false; if (e.type === 'rider') this.puff(c, 14); }
+    else { e.state = 'down'; const push = e.root.position.clone().sub(this.king.root.position).setY(0).normalize(); e.vel.addScaledVector(push, 3.5).add(V().set(0, 3.8, 0)); e.spin = (Math.random() - 0.5) * 8; this.sfx.play('ko'); this.dropWeapon(e, push); }
+    if (e.boss) { this.hooks.banner(`${e.boss.name} is defeated!`, 'The enemy army falls back', 2200); this.shake = 0.6; this.boss = null; }
+    this.hitStop(e.boss ? 0.2 : 0.07);
+    // kill streak rewards: every 5 knockouts
+    this.streak++; if (this.streak >= 5) { this.streak = 0; this.reward(); }
+  }
+
+  reward() {
+    const kind = this.rewardIdx++ % 2 === 0 ? 'jump' : 'dino';
+    if (kind === 'jump') { this.superJumpT = 20; this.hooks.banner('Power unlocked: Garuda Leap!', 'Jump to leap high, land to shake the ground (20 s)', 2600); this.sfx.play('power'); }
+    else this.mountDino();
+  }
+
+  mountDino() {
+    if (!this.dino) this.dino = new Dino();
+    if (!this.dino.root.parent) this.king.root.add(this.dino.root);
+    this.rideT = 25; this.king.state.mount = 1; this.dino.root.visible = true;
+    this.hooks.banner('A royal dinosaur joins you!', 'Ride it for 25 s: run, jump and roar with it', 2600);
+    this.sfx.play('dinoRoar'); this.puff(this.king.root.position.clone().setY(0.3), 20); this.shake = 0.4;
+  }
+  dismount() { if (this.dino && this.dino.root.parent) { this.puff(this.king.root.position.clone().setY(0.4), 20); this.king.root.remove(this.dino.root); } this.king.state.mount = 0; this.rideT = 0; }
+
+  groundStomp() {
+    const kp = this.king.root.position; this.shake = 0.5; this.sfx.play('stomp');
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.9, depthWrite: false }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(kp.x, 0.15, kp.z); this.scene.add(ring); this.rings.push({ m: ring, t: 0, R: 6, life: 0.5 });
+    this.puff(kp.clone().setY(0.2), 22);
+    for (const e of this.enemies) { if (e.dead) continue; const d = e.root.position.clone().sub(kp).setY(0); const l = d.length(); if (l < 5.5) { e.vel.addScaledVector(d.normalize(), 7 * (1 - l / 6)).add(V().set(0, 4, 0)); e.stun = 1.2; e.state = 'stun'; this.damage(e, 2, 'stomp'); } }
+  }
+
+  hitStop(t) { this.freeze = Math.max(this.freeze, t); }
+
+  dropWeapon(e, push) {
+    const w = e.weapon; if (!w || !w.parent) return;
+    const pos = w.getWorldPosition(V()); const q = w.getWorldQuaternion(new THREE.Quaternion());
+    w.parent.remove(w); w.position.copy(pos); w.quaternion.copy(q); this.scene.add(w);
+    this.debris = this.debris || []; this.debris.push({ o: w, vel: push.clone().multiplyScalar(2).add(V().set((Math.random() - 0.5) * 2, 4, (Math.random() - 0.5) * 2)), spin: V().set(Math.random() * 10, Math.random() * 6, Math.random() * 10), life: 3 });
   }
 
   hurtKing(dmg, from, label) {
     if (this.invuln > 0 || this.state === 'over') return;
-    dmg *= this.D.dmg; this.hp -= dmg; this.invuln = 0.55; this.lastHurt = this.time; this.combo = 0;
-    this.shake = Math.max(this.shake, 0.35); this.sfx.play('hurt'); this.hooks.hurt(dmg);
+    dmg *= this.D.dmg * (this.rideT > 0 ? 0.5 : 1); this.hp -= dmg; this.invuln = 0.55; this.lastHurt = this.time; this.combo = 0;
+    this.shake = Math.max(this.shake, 0.35); this.sfx.play('hurt'); if (Math.random() < 0.5) this.sfx.play('kingHurt'); this.hooks.hurt(dmg);
     if (this.hp <= 0) { this.hp = 0; this.gameOver(); }
   }
 
@@ -455,7 +513,7 @@ export class Game {
         let gx = tx - p.x, gz = tz - p.z; let gd = Math.hypot(gx, gz);
         if (gd < 0.3 && dist > reach) { gx = dx; gz = dz; gd = dist; }
         const inRange = dist <= reach + 0.2;
-        if (gd > 0.3 && !(inRange && gd < 0.9)) { const sp = e.speed * (e.type === 'boss' && dist > 12 ? 2 : 1) * (dist < 4 ? 0.8 : 1); p.x += gx / gd * sp * dt; p.z += gz / gd * sp * dt; e.moving = true; }
+        if (gd > 0.3 && e.state === 'walk') { const sp = e.speed * (e.type === 'boss' && dist > 12 ? 2 : 1) * (dist < 4 ? 0.8 : 1); p.x += gx / gd * sp * dt; p.z += gz / gd * sp * dt; e.moving = true; }
         if (!inRange) { /* still closing in */ }
         else { e.cd -= dt; if (e.cd <= 0) { e.state = 'windup'; e.atkT = 0; e.band = e.T.low ? 'low' : (e.T.high && Math.random() < 0.55) ? 'high' : 'mid'; if (e.band !== 'mid') this.hooks.float(e.band === 'high' ? 'DUCK!' : 'JUMP!', this.enemyCenter(e).add(V().set(0, e.type === 'elephant' ? 2.8 : 1.2, 0)), 'alert'); this.sfx.play('shout'); } }
       } else if (e.state === 'windup') {
@@ -479,7 +537,7 @@ export class Game {
   meleeHit(e, dist, kc) {
     if (dist > e.T.reach + kc.r + 0.15) { this.dodged(e, 'Dodged!'); return; }
     if (!this.bandHits(e.band || 'mid', kc)) { this.dodged(e, e.band === 'high' ? 'Ducked!' : 'Jumped!'); return; }
-    if (this.king.shield.visible && e.band !== 'low') { this.sfx.play('clang'); this.stats.blocks++; this.hooks.float('Blocked!', this.kingHead(), 'good'); e.state = 'stun'; e.stun = 0.8; this.sparks(this.kingHead().add(this.forwardVec().multiplyScalar(0.5)), 14); this.score += 40; return; }
+    if (this.isGuarding() && e.band !== 'low') { this.sfx.play('clang'); this.stats.blocks++; this.hooks.float('Blocked!', this.kingHead(), 'good'); e.state = 'stun'; e.stun = 0.8; this.sparks(this.kingHead().add(this.forwardVec().multiplyScalar(0.5)), 14); this.score += 40; return; }
     this.hurtKing(e.T.dmg, e, 'melee');
     if (e.type === 'elephant') { const push = this.forwardVec().multiplyScalar(-1); this.base.addScaledVector(push, 1.2); }
   }
@@ -495,7 +553,7 @@ export class Game {
     if (!e.warned && along > -9 && along < -6) { e.warned = true; if (e.band === 'high') this.hooks.float('DUCK!', this.enemyCenter(e).add(V().set(0, 1.4, 0)), 'alert'); this.sfx.play('gallop'); }
     if (!e.passed && along > -0.2) {
       e.passed = true; const side = Math.abs(dx * e.chargeDir.z - dz * e.chargeDir.x);
-      if (side < e.T.reach + kc.r) { if (!this.bandHits(e.band, kc)) this.dodged(e, 'Ducked!'); else if (this.king.shield.visible) { this.sfx.play('clang'); this.hooks.float('Blocked!', this.kingHead(), 'good'); this.stats.blocks++; } else this.hurtKing(e.T.dmg, e); }
+      if (side < e.T.reach + kc.r) { if (!this.bandHits(e.band, kc)) this.dodged(e, 'Ducked!'); else if (this.isGuarding()) { this.sfx.play('clang'); this.hooks.float('Blocked!', this.kingHead(), 'good'); this.stats.blocks++; } else this.hurtKing(e.T.dmg, e); }
       else this.dodged(e, 'Dodged!');
     }
     if (e.passed && along > 12) { e.state = 'turn'; e.turnT = 1.2; e.chargeDir.multiplyScalar(-1); }
@@ -521,11 +579,12 @@ export class Game {
       if (p.kind === 'knife') { p.mesh.lookAt(p.pos.clone().add(p.vel)); p.mesh.rotateX(this.time * 30); }
       else p.mesh.lookAt(p.pos.clone().add(p.vel));
       if (p.pos.y < 0) { p.life = 0; this.puff(p.pos.clone().setY(0.1), 2); continue; }
+      if (!p.enemy && (p.kind === 'arrow' || p.kind === 'knife') && this.particles.length < 280) { const s = this.sprite(this.glowTex, p.kind === 'arrow' ? 0xfff0c0 : 0xd0e8ff, 0.12, THREE.AdditiveBlending); s.position.copy(p.pos); this.addP({ s, vel: V(), life: 0.25, max: 0.25, grow: -1.5, drag: 1 }); }
       if (p.enemy) {
         if (segHitsCapsule(p.prev, p.pos, kc.x, kc.z, kc.y0, kc.y1, kc.r)) {
           p.life = 0;
           const fromFront = p.vel.clone().normalize().dot(this.forwardVec()) < -0.2;
-          if (this.king.shield.visible && fromFront) { this.sfx.play('clang'); this.hooks.float('Blocked!', this.kingHead(), 'good'); this.stats.blocks++; this.sparks(p.pos.clone(), 10); }
+          if (this.isGuarding() && fromFront) { this.sfx.play('clang'); this.hooks.float('Blocked!', this.kingHead(), 'good'); this.stats.blocks++; this.sparks(p.pos.clone(), 10); }
           else this.hurtKing(p.dmg, null, 'arrow');
         } else if (!p.nearMiss && segSegDist2(p.prev.x, p.prev.y, p.prev.z, p.pos.x, p.pos.y, p.pos.z, kc.x, kc.y0, kc.z, kc.x, kc.y1, kc.z) < 1.0) {
           p.nearMiss = true; p.nearT = 0.25;
@@ -565,25 +624,48 @@ export class Game {
     const m = new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: blending || THREE.NormalBlending });
     const s = new THREE.Sprite(m); s.scale.setScalar(size); this.scene.add(s); return s;
   }
+  addP(o) { if (this.particles.length > 320) { const old = this.particles.shift(); this.scene.remove(old.s); old.s.material.dispose(); } this.particles.push(o); }
   puff(pos, n) {
-    for (let i = 0; i < n; i++) { if (this.particles.length > 260) break; const s = this.sprite(this.dustTex, 0xd8c39c, 0.5 + Math.random() * 0.6); s.position.copy(pos).add(V().set((Math.random() - 0.5) * 0.8, Math.random() * 0.5, (Math.random() - 0.5) * 0.8)); this.particles.push({ s, vel: V().set((Math.random() - 0.5) * 2.5, 0.6 + Math.random() * 1.5, (Math.random() - 0.5) * 2.5), life: 1.1, max: 1.1, grow: 1.4, drag: 0.9 }); }
+    for (let i = 0; i < n; i++) { const s = this.sprite(i % 3 ? this.dustTex : this.smokeTex, i % 3 ? 0xe0cba4 : 0xb8a890, 0.6 + Math.random() * 0.7); s.material.rotation = Math.random() * 6; s.position.copy(pos).add(V().set((Math.random() - 0.5) * 0.9, Math.random() * 0.5, (Math.random() - 0.5) * 0.9)); this.addP({ s, vel: V().set((Math.random() - 0.5) * 2.8, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 2.8), life: 1.3, max: 1.3, grow: 1.5, drag: 0.9, spin: (Math.random() - 0.5) * 2 }); }
   }
   sparks(pos, n) {
-    for (let i = 0; i < n; i++) { if (this.particles.length > 260) break; const s = this.sprite(this.sparkTex, 0xffe3a0, 0.18, THREE.AdditiveBlending); s.position.copy(pos); this.particles.push({ s, vel: V().set((Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7), life: 0.35, max: 0.35, grow: -0.3, drag: 0.92, g: 8 }); }
+    for (let i = 0; i < n; i++) { const s = this.sprite(this.sparkTex, i % 2 ? 0xffe3a0 : 0xffb347, 0.12 + Math.random() * 0.1, THREE.AdditiveBlending); s.position.copy(pos); this.addP({ s, vel: V().set((Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 9), life: 0.4, max: 0.4, grow: -0.5, drag: 0.93, g: 9 }); }
+  }
+  flash(pos, size = 1.4) {
+    const s = this.sprite(this.flashTex, 0xfff4d0, size * 0.3, THREE.AdditiveBlending); s.position.copy(pos); s.material.rotation = Math.random() * 6; this.addP({ s, vel: V(), life: 0.22, max: 0.22, grow: 9, drag: 1 });
+  }
+  stars(pos, n) {
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const s = this.sprite(this.starTex, 0xffffff, 0.18); s.position.copy(pos); this.addP({ s, vel: V().set(Math.cos(a) * 1.6, 1.5 + Math.random(), Math.sin(a) * 1.6), life: 0.9, max: 0.9, grow: -0.3, drag: 0.95, g: 2, spin: 6 }); }
+  }
+  blood(pos, e) { // a small splash, only on sword knockouts
+    const dir = e.root.position.clone().sub(this.king.root.position).setY(0).normalize();
+    for (let i = 0; i < 7; i++) { const s = this.sprite(this.bloodTex, 0xffffff, 0.07 + Math.random() * 0.07); s.position.copy(pos).add(V().set(0, 0.2, 0)); this.addP({ s, vel: dir.clone().multiplyScalar(1.5 + Math.random() * 2).add(V().set((Math.random() - 0.5) * 1.5, 1.5 + Math.random() * 2, (Math.random() - 0.5) * 1.5)), life: 0.7, max: 0.9, grow: -0.2, drag: 0.98, g: 10, ground: true }); }
+  }
+  splat(pos) {
+    const m = new THREE.Mesh(this.splatGeo || (this.splatGeo = new THREE.CircleGeometry(0.16, 12)), new THREE.MeshBasicMaterial({ color: 0x5e0a0c, transparent: true, opacity: 0.75, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.02, pos.z); m.scale.setScalar(0.5 + Math.random() * 0.7); this.scene.add(m); this.splats = this.splats || []; this.splats.push({ m, t: 4 });
+    if (this.splats.length > 16) { const o = this.splats.shift(); this.scene.remove(o.m); o.m.material.dispose(); }
+  }
+  flames(a, b, n) {
+    for (let i = 0; i < n; i++) { const p = a.clone().lerp(b, 0.25 + Math.random() * 0.75); const s = this.sprite(this.flameTex, i % 2 ? 0xffb040 : 0xff6a20, 0.12 + Math.random() * 0.14, THREE.AdditiveBlending); s.position.copy(p); this.addP({ s, vel: V().set((Math.random() - 0.5) * 0.4, 0.9 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4), life: 0.35, max: 0.35, grow: -0.8, drag: 0.98 }); }
   }
   burst(pos, n, kind) {
     if (kind === 'dust') return this.puff(pos, n);
-    const cols = [0xff9a1f, 0xffc93c, 0xff6f91, 0xfff1c1];
-    for (let i = 0; i < n; i++) { if (this.particles.length > 260) break; const s = this.sprite(this.glowTex, cols[i % cols.length], 0.22); s.position.copy(pos).add(V().set((Math.random() - 0.5) * 6, Math.random() * 2, (Math.random() - 0.5) * 6)); this.particles.push({ s, vel: V().set((Math.random() - 0.5) * 1.5, -0.6 - Math.random() * 0.8, (Math.random() - 0.5) * 1.5), life: 2.6, max: 2.6, grow: 0, drag: 0.99, sway: Math.random() * 6 }); }
+    const cols = [0xffffff, 0xffe0a0, 0xffc0d0];
+    for (let i = 0; i < n; i++) { const s = this.sprite(this.petalTex, cols[i % cols.length], 0.13 + Math.random() * 0.08); s.material.rotation = Math.random() * 6; s.position.copy(pos).add(V().set((Math.random() - 0.5) * 6, Math.random() * 2, (Math.random() - 0.5) * 6)); this.addP({ s, vel: V().set((Math.random() - 0.5) * 1.5, -0.6 - Math.random() * 0.8, (Math.random() - 0.5) * 1.5), life: 2.8, max: 2.8, grow: 0, drag: 0.99, sway: Math.random() * 6, spin: (Math.random() - 0.5) * 4 }); }
   }
   updateFx(dt) {
     for (const p of this.particles) {
       p.life -= dt; p.vel.multiplyScalar(Math.pow(p.drag, dt * 60)); if (p.g) p.vel.y -= p.g * dt;
       if (p.sway != null) { p.s.position.x += Math.sin(this.time * 3 + p.sway) * dt * 0.6; }
-      p.s.position.addScaledVector(p.vel, dt); p.s.scale.multiplyScalar(1 + p.grow * dt); p.s.material.opacity = Math.max(0, p.life / p.max);
+      p.s.position.addScaledVector(p.vel, dt); p.s.scale.multiplyScalar(Math.max(0.2, 1 + p.grow * dt)); p.s.material.opacity = Math.max(0, Math.min(1, p.life / p.max));
+      if (p.spin) p.s.material.rotation += p.spin * dt;
+      if (p.ground && p.s.position.y < 0.03) { p.life = 0; if (Math.random() < 0.5) this.splat(p.s.position); }
     }
     for (const p of this.particles) if (p.life <= 0) { this.scene.remove(p.s); p.s.material.dispose(); }
     this.particles = this.particles.filter((p) => p.life > 0);
+    if (this.splats) for (const sp of this.splats) { sp.t -= dt; sp.m.material.opacity = Math.min(0.75, sp.t / 2); }
+    if (this.debris) { for (const d of this.debris) { d.life -= dt; d.vel.y -= 12 * dt; d.o.position.addScaledVector(d.vel, dt); if (d.o.position.y < 0.05) { d.o.position.y = 0.05; d.vel.set(0, 0, 0); d.spin.multiplyScalar(0.5); } d.o.rotation.x += d.spin.x * dt; d.o.rotation.z += d.spin.z * dt; if (d.life < 0.5) d.o.scale.setScalar(Math.max(0.01, d.life * 2)); } for (const d of this.debris) if (d.life <= 0) this.scene.remove(d.o); this.debris = this.debris.filter((d) => d.life > 0); }
     for (const r of this.rings) { r.t += dt; const k = r.t / r.life; r.m.scale.setScalar(1 + k * r.R); r.m.material.opacity = 0.9 * (1 - k); }
     for (const r of this.rings) if (r.t >= r.life) this.scene.remove(r.m);
     this.rings = this.rings.filter((r) => r.t < r.life);
@@ -599,9 +681,9 @@ export class Game {
   updateCamera(dt) {
     const kp = this.king.root.position; const f = this.forwardVec(), r = this.rightVec();
     const portrait = this.camera.aspect < 1;
-    const back = portrait ? 4.6 : 4.6, up = portrait ? 2.55 : 2.4;
+    const ride = this.king.state.mountK || 0; const back = (portrait ? 4.6 : 4.6) + ride * 2.6, up = (portrait ? 2.55 : 2.4) + ride * 1.8;
     const want = V().copy(kp).addScaledVector(f, -back).addScaledVector(r, portrait ? 0.35 : 0.8); want.y = up + this.king.state.y * 0.4;
-    const look = V().copy(kp).addScaledVector(f, 6); look.y = 1.2;
+    const look = V().copy(kp).addScaledVector(f, 6); look.y = 1.2 + (this.king.state.mountK || 0) * 1.2;
     const k = Math.min(1, dt * 5);
     this.camPos.lerp(want, k); this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
@@ -625,7 +707,8 @@ export class Game {
       kingdom: this.kingdom.name, wave: this.state === 'wave' && !this.bossWave ? `Wave ${this.waveIdx + 1}/3` : this.bossWave ? 'Commander' : '',
       cds, mood: body.face ? (body.face.vis ? body.face.mood : 'noface') : 'calm', face: body.face, fury: this.fury, hawk: this.hawkT > 0,
       boss: this.boss && !this.boss.dead ? { name: this.boss.boss.name, hp: this.boss.hp / this.boss.maxHp } : null,
-      bow: body.bow ? body.bow.state !== 'idle' ? body.bow.power : -1 : -1, guard: this.king.shield.visible,
+      bow: body.bow ? body.bow.state !== 'idle' ? body.bow.power : -1 : -1, bowState: body.bow ? body.bow.state : 'idle', bowSteady: body.bow ? body.bow.steady || 0 : 0,
+      power: this.rideT > 0 ? { name: 'Dinosaur', t: this.rideT } : this.superJumpT > 0 ? { name: 'Garuda Leap', t: this.superJumpT } : null, streak: this.streak, guard: this.isGuarding(),
     });
   }
 }

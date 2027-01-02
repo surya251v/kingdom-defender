@@ -22,6 +22,7 @@ export class Sound {
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.28; this.verb.connect(vg); vg.connect(this.master);
     const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1; this.noiseBuf = nb;
     this.timer = setInterval(() => this.schedule(), 50);
+    this.ambience();
   }
 
   setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.05); }
@@ -104,13 +105,35 @@ export class Sound {
     this.osc('square', freq * 2, t, dur, bus, peak * 0.25, 0.08, { filter: 'lowpass', ff: 2200, vib: 5.5, vibAmt: 8 });
   }
 
+  // a short vocal cry made from a buzzing source shaped by vowel formants ("aah", "ohh", "uhh")
+  voice(t, pitch = 1, kind = 0) {
+    const c = this.ctx; const B = this.sfxBus;
+    const vow = [[800, 1200, 2500], [500, 900, 2400], [640, 1190, 2390], [700, 1100, 2600]][kind % 4];
+    const f0 = 150 * pitch, dur = 0.55 + Math.random() * 0.25;
+    const src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.setValueAtTime(f0 * 1.25, t); src.frequency.exponentialRampToValueAtTime(f0 * 0.9, t + 0.12); src.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + dur);
+    const vib = c.createOscillator(); vib.frequency.value = 7; const vg = c.createGain(); vg.gain.value = f0 * 0.04; vib.connect(vg); vg.connect(src.frequency);
+    const nz = c.createBufferSource(); nz.buffer = this.noiseBuf; const ng = c.createGain(); ng.gain.value = 0.18;
+    const mix = c.createGain(); src.connect(mix); nz.connect(ng); ng.connect(mix);
+    const out = c.createGain(); this.env(out, t, 0.02, 0.55, dur);
+    vow.forEach((fr, i) => { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(fr, t); bp.frequency.linearRampToValueAtTime(fr * 0.85, t + dur); bp.Q.value = 7 + i * 2; const g = c.createGain(); g.gain.value = [1, 0.55, 0.25][i]; mix.connect(bp); bp.connect(g); g.connect(out); });
+    out.connect(B); out.connect(this.verb);
+    src.start(t); vib.start(t); nz.start(t, Math.random()); src.stop(t + dur + 0.1); vib.stop(t + dur + 0.1); nz.stop(t + dur + 0.1);
+  }
+  ambience() { // distant battle: wind and far-off shouts and drums
+    const c = this.ctx; if (!c || this.amb) return; this.amb = true;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 500; const g = c.createGain(); g.gain.value = 0.05;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.15; const lg = c.createGain(); lg.gain.value = 250; lfo.connect(lg); lg.connect(fl.frequency); lfo.start();
+    s.connect(fl); fl.connect(g); g.connect(this.master); s.start();
+    setInterval(() => { if (!this.on || this.mode === 'off' || this.mode === 'calm') return; const t = c.currentTime; if (Math.random() < 0.5) this.voice(t, 0.8 + Math.random() * 0.6, Math.random() * 4 | 0); }, 2600);
+  }
+
   // ---------- effects ----------
   play(name, o = {}) {
     const c = this.ctx; if (!c || !this.on) return; const t = c.currentTime; const B = this.sfxBus;
     switch (name) {
-      case 'swish': this.noise(t, 0.18, B, 0.35, 'bandpass', 700, 1.5, 0.02, { to: 3000 }); break;
-      case 'hit': this.osc('sine', 160, t, 0.18, B, 0.6, 0.002, { to: 55 }); this.noise(t, 0.08, B, 0.3, 'lowpass', 1500); break;
-      case 'clang': for (const m of [1, 2.76, 5.4, 8.9]) this.osc('sine', 820 * m, t, 0.5 / m + 0.1, B, 0.12, 0.001, { verb: true }); this.noise(t, 0.05, B, 0.25, 'highpass', 4000); break;
+      case 'swish': this.noise(t, 0.2, B, 0.38, 'bandpass', 600, 1.6, 0.02, { to: 3400 }); this.osc('sine', 2600, t + 0.02, 0.35, B, 0.03, 0.01, { to: 1900, verb: true }); break;
+      case 'hit': this.osc('sine', 170, t, 0.2, B, 0.65, 0.002, { to: 50 }); this.noise(t, 0.09, B, 0.35, 'lowpass', 1800); this.noise(t, 0.03, B, 0.25, 'highpass', 3000); break;
+      case 'clang': { const b = 700 + Math.random() * 300; for (const m of [1, 2.31, 2.76, 4.1, 5.4, 8.9]) this.osc('sine', b * m, t, 0.7 / m + 0.15, B, 0.1, 0.001, { verb: true }); this.noise(t, 0.06, B, 0.3, 'highpass', 4500); break; }
       case 'ko': this.noise(t, 0.35, B, 0.3, 'lowpass', 600, 0.7, 0.01); this.osc('sine', 110, t, 0.25, B, 0.4, 0.002, { to: 45 }); break;
       case 'twang': this.osc('triangle', 220, t, 0.25, B, 0.35, 0.001, { to: 110, glide: 0.2 }); this.noise(t + 0.02, 0.25, B, 0.12, 'bandpass', 2000, 2, 0.01, { to: 800 }); break;
       case 'twangLow': this.osc('triangle', 150, t, 0.2, B, 0.18, 0.001, { to: 80 }); break;
@@ -133,6 +156,11 @@ export class Sound {
       case 'victory': [0, 4, 7, 12, 7, 12, 16].forEach((s, i) => this.horn(f(s), t + i * 0.22, 0.3, B, 0.14)); this.osc('sine', 55, t, 1.2, B, 0.6, 0.003, { to: 40 }); break;
       case 'defeat': [7, 5, 4, 1, 0].forEach((s, i) => this.horn(f(s, -1), t + i * 0.35, 0.4, B, 0.14)); break;
       case 'start': this.play('conch'); break;
+      case 'deathCry': this.voice(t, o.pitch || 1, o.kind || 0); break;
+      case 'kingHurt': this.voice(t, 0.62, 3); break;
+      case 'power': [0, 7, 12, 16, 19].forEach((s2, i) => this.osc('triangle', f(s2, 1), t + i * 0.07, 0.5, B, 0.13, 0.004, { verb: true })); this.noise(t, 0.6, B, 0.15, 'highpass', 5000, 1, 0.05, { verb: true }); break;
+      case 'dinoRoar': this.noise(t, 1.4, B, 0.7, 'bandpass', 260, 1.5, 0.08, { to: 140, verb: true }); this.osc('sawtooth', 70, t, 1.4, B, 0.35, 0.1, { to: 45, filter: 'lowpass', ff: 500, vib: 18, vibAmt: 10 }); this.osc('square', 140, t + 0.1, 1.1, B, 0.08, 0.1, { to: 90, filter: 'bandpass', ff: 900, q: 3, vib: 24, vibAmt: 20 }); break;
+      case 'stomp': this.osc('sine', 70, t, 0.6, B, 0.9, 0.002, { to: 28 }); this.noise(t, 0.5, B, 0.45, 'lowpass', 500, 0.7, 0.005, { verb: true }); break;
       default: break;
     }
   }

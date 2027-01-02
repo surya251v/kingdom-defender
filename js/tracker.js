@@ -28,16 +28,16 @@ export class Tracker {
       }
       return null;
     };
-    this.pose = await make(vision.PoseLandmarker, 'pose_landmarker_lite.task', REMOTE_MODELS.pose, { numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }, 'body tracking');
-    this.hand = await make(vision.HandLandmarker, 'hand_landmarker.task', REMOTE_MODELS.hand, { numHands: 2, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 }, 'hand tracking');
-    this.face = await make(vision.FaceLandmarker, 'face_landmarker.task', REMOTE_MODELS.face, { numFaces: 1, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }, 'face tracking');
+    this.pose = await make(vision.PoseLandmarker, 'pose_landmarker_lite.task', REMOTE_MODELS.pose, { numPoses: 3, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }, 'body tracking');
+    this.hand = await make(vision.HandLandmarker, 'hand_landmarker.task', REMOTE_MODELS.hand, { numHands: 4, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 }, 'hand tracking');
+    this.face = await make(vision.FaceLandmarker, 'face_landmarker.task', REMOTE_MODELS.face, { numFaces: 2, outputFaceBlendshapes: true, minFaceDetectionConfidence: 0.5, minTrackingConfidence: 0.5 }, 'face tracking');
     if (!this.pose) throw new Error('Body tracking could not start on this device.');
     this.ready = true;
     return { pose: !!this.pose, hand: !!this.hand, face: !!this.face };
   }
 
   async rebuild(which) {
-    const V = this.V; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 1 }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 2 }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: 1, outputFaceBlendshapes: true }] };
+    const V = this.V; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 3 }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 4 }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: 2, outputFaceBlendshapes: true }] };
     const [Cls, file, extra] = map[which];
     try { this[which] = await Cls.createFromOptions(this.fs, { baseOptions: { modelAssetPath: MODELS + file, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra }); this[which]._delegate = 'CPU'; }
     catch (e) { this[which] = null; }
@@ -51,9 +51,9 @@ export class Tracker {
     const ts = Math.max(this.lastTs + 1 || 0, Math.round(nowMs)); this.lastTs = ts;
     const full = this.mode === 'full';
     const run = (key, fn) => { try { fn(); } catch (e) { console.warn(key, e); if (!this.failed[key]) { this.failed[key] = true; this[key] = null; this.rebuild(key); } } };
-    if (this.pose && (full || n % 2 === 0)) run('pose', () => { const r = this.pose.detectForVideo(video, ts); out.pose = r.landmarks && r.landmarks[0] ? { img: r.landmarks[0], world: r.worldLandmarks[0] } : null; });
+    if (this.pose && (full || n % 2 === 0)) run('pose', () => { const r = this.pose.detectForVideo(video, ts); out.poses = (r.landmarks || []).map((lm, i) => ({ img: lm, world: r.worldLandmarks[i] })); });
     if (this.hand && (full || n % 2 === 1 || !this.pose)) run('hand', () => { const r = this.hand.detectForVideo(video, ts); out.hands = (r.landmarks || []).map((lm, i) => ({ img: lm, world: r.worldLandmarks[i], label: r.handedness && r.handedness[i] && r.handedness[i][0] ? r.handedness[i][0].categoryName : '' })); });
-    if (this.face && n % (full ? 2 : 4) === 3) run('face', () => { const r = this.face.detectForVideo(video, ts); if (r.faceBlendshapes && r.faceBlendshapes[0]) { const b = {}; for (const c of r.faceBlendshapes[0].categories) b[c.categoryName] = c.score; out.face = { blend: b, lm: r.faceLandmarks[0] }; } else out.face = null; });
+    if (this.face && n % (full ? 2 : 4) === 3) run('face', () => { const r = this.face.detectForVideo(video, ts); const list = (r.faceBlendshapes || []).map((fb, i) => { const b = {}; for (const c of fb.categories) b[c.categoryName] = c.score; return { blend: b, lm: r.faceLandmarks[i] }; }); out.face = list.length ? { list } : null; });
     const ms = performance.now() - t0; this.ms = this.ms * 0.9 + ms * 0.1;
     return out;
   }

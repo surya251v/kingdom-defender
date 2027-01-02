@@ -33,10 +33,10 @@ export class BodyState {
     this.stick = { L: v3(0, 0.3, -1), R: v3(0, 0.3, -1) };
     this.open = { L: 0.5, R: 0.5 }; this.fist = { L: true, R: true };
     this.hist = { L: [], R: [] };
-    this.face = { vis: false, jaw: 0, smile: 0, brow: 0, browUp: 0, wide: 0, puff: 0, pucker: 0, fierce: 0, mood: 'calm' };
+    this.face = { vis: false, jaw: 0, smile: 0, brow: 0, browUp: 0, wide: 0, puff: 0, pucker: 0, fierce: 0, frown: 0, funnel: 0, blinkL: 0, blinkR: 0, mood: 'calm' };
     this.bow = { state: 'idle', t: 0, power: 0, maxP: 0, steady: 0, nockT: 0, bowHand: 'L', aim: v3(0, 0, -1), lastD: 0, coolT: 0 };
     this.guard = false; this.guardT = 0;
-    this.calib = null; this.calibBuf = [];
+    this.calib = null; this.calibBuf = []; this.lock = null;
     this.root = { crouch: 0, lateral: 0, run: 0, turn: 0, rise: 0 };
     this.events = []; this.hold = {}; this.latch = {}; this.knifeCd = 0; this.cmdT = 0;
     this.bob = { slow: null, last: 0, sign: 0, peak: 0, steps: [], lastFlip: 0 };
@@ -59,6 +59,7 @@ export class BodyState {
   // undefined means "that model did not run this frame".
   update(frame, t, dt) {
     this.frames++;
+    if (frame.poses !== undefined) frame.pose = this.pickPlayer(frame.poses, t);
     if (frame.pose) this.updatePose(frame.pose, t, dt);
     this.present = t - this.tPose < 0.8;
     if (frame.hands !== undefined) this.updateHands(frame.hands || [], t);
@@ -67,6 +68,39 @@ export class BodyState {
     this.updateStick(t);
     this.updateGestures(t, dt);
     this.buildRig();
+  }
+
+  // Lock onto the person who started: follow that body by its position and size, ignore others.
+  pickPlayer(poses, t) {
+    if (!poses || !poses.length) return null;
+    const box = (img) => { const sx = (img[11].x + img[12].x) / 2, sy = (img[11].y + img[12].y) / 2; return { x: sx, y: sy, s: Math.max(0.03, Math.hypot(img[11].x - img[12].x, img[11].y - img[12].y)) }; };
+    const L = this.lock;
+    if (!L) { // first sight: the person nearest the middle of the picture and largest
+      let best = null, bs = -1e9; for (const p of poses) { const b = box(p.img); const sc = b.s * 3 - Math.abs(b.x - 0.5) - Math.abs(b.y - 0.45) * 0.5; if (sc > bs) { bs = sc; best = p; } }
+      const b = box(best.img); this.lock = { ...b, t, home: { ...b } }; return best;
+    }
+    const gone = t - L.t; let best = null, bc = 1e9;
+    const prevOthers = this.others || []; const boxes = poses.map((p) => box(p.img));
+    poses.forEach((p, i) => {
+      const b = boxes[i]; const c = Math.hypot(b.x - L.x, b.y - L.y) / L.s + Math.abs(Math.log(b.s / L.s)) * 2;
+      // someone we already saw standing elsewhere is not the player, even if the player is out of sight
+      const known = gone > 0.05 && prevOthers.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 0.6 * o.s);
+      if (!known && c < bc) { bc = c; best = p; }
+    });
+    // allowed distance grows the longer the player has been out of sight
+    const lim = Math.min(3, 0.9 + gone * 2); // a person can only move so far between looks
+    const keepOthers = (chosen) => { const prev = this.others || []; this.others = boxes.filter((b, i) => poses[i] !== chosen).map((b) => ({ ...b })); if (!chosen) for (const o of prev) if (!this.others.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 0.6 * o.s)) this.others.push(o); };
+    if (!best || bc > lim) {
+      keepOthers(null);
+      if (gone > 4) { // long gone: accept whoever stands nearest the player's starting spot
+        let nb = null, nc = 1e9; const seen = prevOthers.filter((o) => o.seenT == null || true); for (const p of poses) { const b = box(p.img); if (seen.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 0.6 * o.s) && poses.length > 1) continue; const c = Math.hypot(b.x - L.home.x, b.y - L.home.y) / L.home.s + Math.abs(Math.log(b.s / L.home.s)) * 2; if (c < nc) { nc = c; nb = p; } }
+        if (nb && nc < 2.2) { const b = box(nb.img); Object.assign(L, b, { t }); return nb; }
+      }
+      return null;
+    }
+    keepOthers(best);
+    const b = box(best.img); L.x = L.x * 0.3 + b.x * 0.7; L.y = L.y * 0.3 + b.y * 0.7; L.s = L.s * 0.5 + b.s * 0.5; L.t = t;
+    return best;
   }
 
   updatePose(pose, t, dt) {
@@ -80,6 +114,7 @@ export class BodyState {
       if (vis > 0.3 || !this.W[k]) this.W[k] = this.W[k] ? vlerp(this.W[k], s, a) : s;
     }
     this.legs = (this.vis.lKn > 0.6 && this.vis.rKn > 0.6 && this.vis.lAn > 0.45 && this.vis.rAn > 0.45);
+    this.knees = this.vis.lKn > 0.5 && this.vis.rKn > 0.5 && img[25].y < 0.99 && img[26].y < 0.99;
     for (const S of ['L', 'R']) {
       const h = this.hist[S]; h.push({ t, p: { ...this.W[S === 'L' ? 'lWr' : 'rWr'] } });
       while (h.length > 2 && t - h[0].t > 0.16) h.shift();
@@ -129,8 +164,10 @@ export class BodyState {
     }
     // running in place: knees alternating, or a steady up-down bob of the shoulders
     const now = t;
-    if (this.legs) {
-      const d = (img[25].y - img[26].y) / c.sw; const sg = d > 0.16 ? 1 : d < -0.16 ? -1 : 0;
+    if (this.knees) { // marching or running on the spot: knees (or ankles) go up and down in turn
+      let d = (img[25].y - img[26].y) / c.sw;
+      if (this.legs) { const da = (img[27].y - img[28].y) / c.sw; if (Math.abs(da) > Math.abs(d)) d = da; }
+      const sg = d > 0.11 ? 1 : d < -0.11 ? -1 : 0;
       if (sg !== 0 && sg !== this.knee.sign) { this.knee.sign = sg; this.knee.steps.push(now); }
     }
     const y = (hipsVis ? hipY : sh.y) / c.sw;
@@ -138,11 +175,11 @@ export class BodyState {
     B.slow += (y - B.slow) * Math.min(1, dt * 2.5);
     const hp = y - B.slow; const sg = hp > 0.045 ? 1 : hp < -0.045 ? -1 : 0;
     if (sg !== 0 && sg !== B.sign) { const gap = now - B.lastFlip; B.lastFlip = now; B.sign = sg; if (gap > 0.1 && gap < 0.5) B.steps.push(now); }
-    const recent = (arr) => { while (arr.length && now - arr[0] > 1.3) arr.shift(); return arr.length; };
+    const recent = (arr) => { while (arr.length && now - arr[0] > 1.1) arr.shift(); return arr.length; };
     const kn = recent(this.knee.steps), bb = recent(B.steps);
-    const steps = Math.max(kn, this.legs ? 0 : bb - 1);
-    const target = steps >= 3 ? clamp((steps - 2) / 4, 0.35, 1) : 0;
-    this.root.run += (target - this.root.run) * Math.min(1, dt * (target > this.root.run ? 6 : 3));
+    const steps = Math.max(kn, this.knees ? 0 : bb - 1);
+    const target = steps >= 2 ? clamp((steps - 1) / 4, 0.45, 1) : 0;
+    this.root.run += (target - this.root.run) * Math.min(1, dt * (target > this.root.run ? 8 : 4));
   }
 
   updateHands(hands, t) {
@@ -154,11 +191,13 @@ export class BodyState {
         const w = h.img[0];
         const dl = Math.hypot(w.x - img[15].x, w.y - img[15].y), dr = Math.hypot(w.x - img[16].x, w.y - img[16].y);
         side = dl < dr ? 'L' : 'R'; h._d = Math.min(dl, dr);
+        if (h._d > 0.22) h._skip = true; // someone else's hand
       }
       if (this.o.swap) side = side === 'L' ? 'R' : 'L';
       return { h, side };
     }).sort((a, b) => (a.h._d ?? 0) - (b.h._d ?? 0));
     for (const c of cand) {
+      if (c.h._skip) continue;
       let S = c.side; if (used[S]) S = S === 'L' ? 'R' : 'L'; if (used[S]) continue; used[S] = true;
       const w = c.h.world; if (!w || !w[17]) continue;
       const d = vsub(toKing(w[5]), toKing(w[17]));
@@ -185,6 +224,7 @@ export class BodyState {
 
   updateFace(face, t, dt) {
     const F = this.face;
+    if (face && face.list) { face = this.pickFace(face.list); }
     if (!face) return;
     const b = face.blend || {}; const g = (k) => b[k] || 0;
     this.tFace = t; F.vis = true;
@@ -197,6 +237,8 @@ export class BodyState {
     mix('wide', (g('eyeWideLeft') + g('eyeWideRight')) / 2);
     mix('puff', g('cheekPuff'));
     mix('pucker', g('mouthPucker'));
+    F.blinkL = (F.blinkL || 0) * 0.3 + g('eyeBlinkLeft') * 0.7; F.blinkR = (F.blinkR || 0) * 0.3 + g('eyeBlinkRight') * 0.7;
+    mix('frown', (g('mouthFrownLeft') + g('mouthFrownRight')) / 2); mix('funnel', g('mouthFunnel'));
     const frown = (g('mouthFrownLeft') + g('mouthFrownRight')) / 2, sneer = (g('noseSneerLeft') + g('noseSneerRight')) / 2;
     F.fierce = Math.max(F.brow * 1.15, frown * 1.2, sneer * 1.1);
     const k = 1 / this.o.sens;
@@ -209,6 +251,13 @@ export class BodyState {
     trig('surprise', F.browUp > 0.45 * k && F.wide > 0.18 * k && F.jaw < 0.4 && F.smile < 0.35, 0.35, F.browUp < 0.25);
     trig('conch', (F.puff > 0.38 * k || F.pucker > 0.55 * k) && F.jaw < 0.3 && F.smile < 0.35, 0.45, F.puff < 0.2 && F.pucker < 0.35);
     F.mood = F.jaw > 0.45 ? 'roar' : F.smile > 0.45 ? 'joy' : F.fierce > 0.35 ? 'fierce' : (F.browUp > 0.45 && F.wide > 0.18) ? 'surprise' : (F.puff > 0.38 || F.pucker > 0.55) ? 'conch' : 'calm';
+  }
+
+  pickFace(list) {
+    if (!list.length) return null; if (!this.img || !this.present || list.length === 1) return list[0];
+    const n = this.img[0]; let best = null, bd = 1e9;
+    for (const f of list) { const p = f.lm ? f.lm[1] : null; const d = p ? Math.hypot(p.x - n.x, p.y - n.y) : 1; if (d < bd) { bd = d; best = f; } }
+    return bd < 0.2 ? best : null;
   }
 
   velocity(S) {
@@ -224,34 +273,43 @@ export class BodyState {
     const d = vlen(vsub(W.lWr, W.rWr));
     const chestY = (W.lSh.y + W.rSh.y) / 2;
     // guard: both hands raised in front of the face
-    const g = W.lWr.y > W.nose.y - 0.06 && W.rWr.y > W.nose.y - 0.06 && Math.abs(W.lWr.x) < 0.42 && Math.abs(W.rWr.x) < 0.42 && d < 0.6 && d > 0.05;
+    const g = W.lWr.y > W.nose.y - 0.14 && W.rWr.y > W.nose.y - 0.14 && Math.abs(W.lWr.x) < 0.5 && Math.abs(W.rWr.x) < 0.5 && d < 0.75 && d > 0.04;
     this.guardT = g ? Math.min(0.3, this.guardT + dt) : Math.max(0, this.guardT - dt * 2);
-    this.guard = this.bow.state === 'idle' && this.guardT > 0.12;
-    // bow: bring hands together at chest height, pull one back, hold still or snap to let go
+    // or just the shield hand (the free hand) raised in front of the chest or face
+    const oW = wr[O === 'L' ? 'L' : 'R'], shY = (W.lSh.y + W.rSh.y) / 2;
+    const one = d > 0.3 && oW.y > shY - 0.1 && oW.z < -0.08 && Math.abs(oW.x) < 0.55 && vlen(this.velocity(O)) < 2.2;
+    this.guardT1 = one ? Math.min(0.3, (this.guardT1 || 0) + dt) : Math.max(0, (this.guardT1 || 0) - dt * 2);
+    this.guard = this.bow.state === 'idle' && (this.guardT > 0.12 || this.guardT1 > 0.12);
+    // bow: bring hands together at chest height, pull one back, then hold still (or snap or drop) to let go
     const B = this.bow; B.t += dt; B.coolT = Math.max(0, B.coolT - dt);
-    const low = Math.min(W.lWr.y, W.rWr.y) > -0.15 && Math.max(W.lWr.y, W.rWr.y) < W.nose.y;
+    const low = Math.min(W.lWr.y, W.rWr.y) > -0.3 && Math.max(W.lWr.y, W.rWr.y) < W.nose.y - 0.04;
     if (B.state === 'idle') {
-      if (B.coolT <= 0 && d < 0.2 && low && !this.guard) { B.nockT += dt; if (B.nockT > 0.18) { B.state = 'nocked'; B.t = 0; B.start = { L: { ...W.lWr }, R: { ...W.rWr } }; B.maxP = 0; B.steady = 0; B.lastD = d; this.push('nock'); } }
-      else B.nockT = 0;
+      B.power = 0; B.steady = 0;
+      const still = vlen(this.velocity('L')) < 1.1 && vlen(this.velocity('R')) < 1.1;
+      if (B.coolT <= 0 && d < 0.28 && low && still) { B.nockT += dt; if (B.nockT > 0.15) { B.state = 'nocked'; B.t = 0; B.start = { L: { ...W.lWr }, R: { ...W.rWr } }; B.maxP = 0; B.steady = 0; B.dS = d; B.lastD = d; B.spd = 0; this.push('nock'); } }
+      else B.nockT = Math.max(0, B.nockT - dt);
     } else if (B.state === 'nocked' || B.state === 'drawing') {
+      if (!this.present) { B.state = 'idle'; B.coolT = 0.2; return; }
+      if (B.state === 'nocked' && (vlen(this.velocity('L')) > 3.2 || vlen(this.velocity('R')) > 3.2)) { B.state = 'idle'; B.nockT = 0; B.power = 0; B.coolT = 0.4; return; } // a fast swing, not a bow draw
+      B.dS = B.dS * 0.5 + d * 0.5;
       const mL = vlen(vsub(W.lWr, B.start.L)), mR = vlen(vsub(W.rWr, B.start.R));
       const draw = mR > mL ? 'R' : 'L'; const bowH = draw === 'R' ? 'L' : 'R';
       B.bowHand = bowH;
-      B.power = clamp((d - 0.2) / 0.42, 0, 1);
+      B.power = clamp((B.dS - 0.22) / 0.4, 0, 1);
       let aim = vsub(wr[bowH], wr[draw]); if (aim.z > 0.2) aim.z = -aim.z;
-      B.aim = vnorm(aim, v3(0, 0, -1));
-      if (B.power > 0.18) B.state = 'drawing';
-      const speed = (d - B.lastD) / Math.max(dt, 1e-3); B.lastD = d;
+      B.aim = vnorm(vlerp(B.aim, vnorm(aim, v3(0, 0, -1)), 0.5), v3(0, 0, -1));
+      if (B.power > 0.12) B.state = 'drawing';
+      const sp = (B.dS - B.lastD) / Math.max(dt, 1e-3); B.lastD = B.dS; B.spd = B.spd * 0.6 + sp * 0.4;
       B.maxP = Math.max(B.maxP, B.power);
-      if (B.power > 0.32 && Math.abs(speed) < 0.5) B.steady += dt; else B.steady = Math.max(0, B.steady - dt * 0.5);
-      const opened = this.open[draw] > 1.75 && t - this.tHand[draw] < 0.2;
-      let release = false;
-      if (B.state === 'drawing' && B.maxP > 0.3 && (B.steady > 0.42 || speed < -1.6 || opened || B.t > 3.6)) release = true;
-      if (release) {
+      if (B.power > 0.25 && Math.abs(B.spd) < 0.9) B.steady += dt; else B.steady = Math.max(0, B.steady - dt * 0.3);
+      const opened = this.open[draw] > 1.7 && t - this.tHand[draw] < 0.25;
+      const dropped = Math.min(W.lWr.y, W.rWr.y) < -0.3;
+      const snapped = B.spd < -1.2 && B.maxP - B.power > 0.1;
+      if (B.state === 'drawing' && B.maxP > 0.25 && (B.steady > 0.3 || snapped || opened || dropped || B.t > 2.6)) {
         const p = Math.max(B.power, B.maxP * 0.9);
         this.push('arrow', { power: p, aim: { ...B.aim }, hand: bowH });
-        B.state = 'idle'; B.coolT = 0.35; B.nockT = 0; B.power = 0;
-      } else if ((B.state === 'nocked' && B.t > 1.6) || !low && B.t > 0.5 && B.power < 0.15) {
+        B.state = 'idle'; B.coolT = 0.3; B.nockT = 0; B.power = 0;
+      } else if ((B.state === 'nocked' && B.t > 2.5) || (dropped && B.maxP <= 0.25)) {
         B.state = 'idle'; B.nockT = 0; B.power = 0; B.coolT = 0.2;
       }
     }

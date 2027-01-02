@@ -1,5 +1,6 @@
 // The 3D king: a jointed character built from simple shapes, posed from the player's body.
-import * as THREE from '../lib/three.module.js';
+import * as THREE from 'three';
+import { brocade, shieldFace, skinTex } from './textures.js';
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4();
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, -1);
@@ -7,21 +8,24 @@ const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), FWD =
 function mat(color, o = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o }); }
 
 export function kingMaterials() {
+  const phys = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.6, metalness: 0, ...o });
   return {
-    skin: mat(0xb9825a, { roughness: 0.55 }),
-    gold: mat(0xd9a53a, { metalness: 0.85, roughness: 0.3 }),
-    goldDark: mat(0x9c6f1d, { metalness: 0.8, roughness: 0.4 }),
-    silk: mat(0xf3ead8, { roughness: 0.7 }),
-    saffron: mat(0xf08a24, { roughness: 0.55 }),
-    red: mat(0xa3121c, { roughness: 0.5 }),
-    cape: mat(0xa8141f, { roughness: 0.55, side: THREE.DoubleSide, emissive: 0x200204 }),
-    dark: mat(0x2a1a12, { roughness: 0.8 }),
-    pearl: mat(0xfff8ee, { roughness: 0.2, metalness: 0.1 }),
-    ruby: mat(0xd0102a, { roughness: 0.15, metalness: 0.2, emissive: 0x400008 }),
-    emerald: mat(0x0f8a55, { roughness: 0.15, metalness: 0.2 }),
-    steel: mat(0xdfe6ee, { metalness: 1, roughness: 0.18 }),
+    skin: phys(0xc08a5e, { roughness: 0.5, sheen: 0.4, sheenColor: new THREE.Color(0xffc9a0), map: skinTex(0xc08a5e) }),
+    gold: phys(0xe0ab3c, { metalness: 0.95, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+    goldDark: phys(0xa8741f, { metalness: 0.9, roughness: 0.35 }),
+    silk: phys(0xf6eedd, { roughness: 0.55, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff4da) }),
+    saffron: phys(0xf08a24, { roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xffd08a) }),
+    saffronB: phys(0xffffff, { roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xffd08a), map: brocade(0xf08a24, 0xffe08a, 't') }),
+    red: phys(0xffffff, { roughness: 0.5, sheen: 0.8, sheenColor: new THREE.Color(0xff8a8a), map: brocade(0xa3121c, 0xe8b04a) }),
+    cape: phys(0xffffff, { roughness: 0.55, sheen: 1, sheenColor: new THREE.Color(0xff9090), side: THREE.DoubleSide, map: brocade(0x8e0f1a, 0xd9a53a, 'c') }),
+    dark: mat(0x22150e, { roughness: 0.75 }),
+    pearl: phys(0xfff8ee, { roughness: 0.15, clearcoat: 1 }),
+    ruby: phys(0xd0102a, { roughness: 0.05, metalness: 0.1, clearcoat: 1, emissive: 0x3a0006, transmission: 0 }),
+    emerald: phys(0x0f9a5e, { roughness: 0.05, clearcoat: 1, emissive: 0x032a18 }),
+    steel: phys(0xe8eef5, { metalness: 1, roughness: 0.12, clearcoat: 0.5 }),
     plume: mat(0xffffff, { roughness: 0.8 }),
-    leather: mat(0x5a3420, { roughness: 0.8 }),
+    leather: mat(0x5a3420, { roughness: 0.7 }),
+    eye: mat(0xfbf6ee, { roughness: 0.3 }), iris: mat(0x2b1a0e, { roughness: 0.2 }), lip: mat(0x8a4a3a, { roughness: 0.5 }), mouth: mat(0x140303, { roughness: 0.95 }), teeth: mat(0xf4efe2, { roughness: 0.3 }),
   };
 }
 
@@ -101,27 +105,47 @@ export class King {
     const capeTrim = mesh(new THREE.BoxGeometry(0.46, 0.04, 0.02), M.gold); capeTrim.position.set(0, 0.52, 0.18); spine.add(capeTrim);
     for (const sx of [-1, 1]) { const e = mesh(new THREE.BoxGeometry(0.025, 0.78, 0.02), M.gold, false); e.position.set(sx * 0.21, -0.39, 0.005); cape.add(e); }
     const hem = mesh(new THREE.BoxGeometry(0.44, 0.035, 0.02), M.gold, false); hem.position.set(0, -0.79, 0.005); cape.add(hem);
-    const emb = mesh(new THREE.CircleGeometry(0.11, 24), M.gold, false); emb.position.set(0, -0.32, 0.012); emb.rotation.y = 0; cape.add(emb);
     this.capeBase = capeG.attributes.position.array.slice();
 
     const neck = this.neck = new THREE.Group(); neck.position.y = 0.55; spine.add(neck);
     const neckM = mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 12), M.skin); neckM.position.y = 0.04; neck.add(neckM);
     const head = this.head = new THREE.Group(); head.position.y = 0.1; neck.add(head);
     const skull = mesh(new THREE.SphereGeometry(0.115, 24, 18), M.skin); skull.scale.set(0.95, 1.12, 1.02); skull.position.y = 0.1; head.add(skull);
-    const nose = mesh(new THREE.ConeGeometry(0.02, 0.05, 8), M.skin); nose.rotation.x = -Math.PI / 2; nose.position.set(0, 0.1, -0.12); head.add(nose);
-    for (const sx of [-1, 1]) { const e = mesh(new THREE.SphereGeometry(0.03, 8, 6), M.skin); e.position.set(sx * 0.11, 0.1, 0); head.add(e); const ring = mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), M.gold, false); ring.position.set(sx * 0.115, 0.06, 0); head.add(ring); }
-    // royal moustache
-    const mG = new THREE.TorusGeometry(0.045, 0.012, 6, 14, Math.PI * 0.8);
-    for (const sx of [-1, 1]) { const m = mesh(mG, M.dark, false); m.position.set(sx * 0.04, 0.045, -0.105); m.rotation.set(0, 0, sx > 0 ? Math.PI * 1.05 : -Math.PI * 0.05 - Math.PI * 0.8 + Math.PI); head.add(m); }
-    const beard = mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), M.dark, false); beard.position.set(0, 0.04, -0.04); beard.scale.set(1.1, 0.9, 1.1); head.add(beard);
+    const nose = mesh(new THREE.ConeGeometry(0.018, 0.05, 10), M.skin); nose.rotation.x = -Math.PI / 2; nose.position.set(0, 0.098, -0.122); head.add(nose);
+    for (const sx of [-1, 1]) { const e = mesh(new THREE.SphereGeometry(0.03, 10, 8), M.skin); e.position.set(sx * 0.11, 0.1, 0); head.add(e); const ring = mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), M.gold, false); ring.position.set(sx * 0.115, 0.06, 0); head.add(ring); }
+    // expressive face: eyes with lids, brows, cheeks, mouth and jaw, driven by the player's face
+    const F = this.face = { eyes: [], lids: [], brows: [], cheeks: [] };
+    for (const sx of [-1, 1]) {
+      const eg = new THREE.Group(); eg.position.set(sx * 0.04, 0.126, -0.094); head.add(eg);
+      const ball = mesh(new THREE.SphereGeometry(0.02, 16, 12), M.eye, false); eg.add(ball);
+      const iris = mesh(new THREE.SphereGeometry(0.0095, 12, 10), M.iris, false); iris.position.z = -0.0115; eg.add(iris);
+      const lid = mesh(new THREE.SphereGeometry(0.0225, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.skin, false); eg.add(lid);
+      const brow = mesh(new THREE.BoxGeometry(0.046, 0.011, 0.014), M.dark, false); brow.position.set(sx * 0.042, 0.152, -0.108); head.add(brow);
+      const cheek = mesh(new THREE.SphereGeometry(0.024, 12, 10), M.skin, false); cheek.position.set(sx * 0.056, 0.072, -0.07); head.add(cheek);
+      F.eyes.push(eg); F.lids.push(lid); F.brows.push({ m: brow, sx }); F.cheeks.push(cheek);
+    }
+    const mouth = F.mouth = new THREE.Group(); mouth.position.set(0, 0.046, -0.104); head.add(mouth);
+    F.cavity = mesh(new THREE.SphereGeometry(0.022, 14, 10), M.mouth, false); F.cavity.scale.set(1.4, 0.2, 0.5); F.cavity.position.z = -0.004; mouth.add(F.cavity);
+    F.teeth = mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), M.teeth, false); F.teeth.position.set(0, 0.004, -0.008); mouth.add(F.teeth);
+    F.upper = mesh(new THREE.CapsuleGeometry(0.006, 0.04, 4, 8), M.lip, false); F.upper.rotation.z = Math.PI / 2; F.upper.position.set(0, 0.006, -0.01); mouth.add(F.upper);
+    F.lower = mesh(new THREE.CapsuleGeometry(0.0065, 0.036, 4, 8), M.lip, false); F.lower.rotation.z = Math.PI / 2; F.lower.position.set(0, -0.006, -0.01); mouth.add(F.lower);
+    F.corners = [-1, 1].map((sx) => { const c = mesh(new THREE.SphereGeometry(0.006, 8, 6), M.lip, false); c.position.set(sx * 0.026, 0, -0.008); mouth.add(c); return c; });
+    const jaw = F.jaw = new THREE.Group(); jaw.position.set(0, 0.06, -0.02); head.add(jaw);
+    const chin = mesh(new THREE.SphereGeometry(0.05, 14, 10), M.skin, false); chin.scale.set(1.1, 0.7, 1); chin.position.set(0, -0.045, -0.055); jaw.add(chin);
+    const beard = mesh(new THREE.SphereGeometry(0.072, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.dark, false); beard.position.set(0, -0.02, -0.02); beard.scale.set(1.1, 0.95, 1.12); jaw.add(beard);
+    // royal moustache with curled ends
+    const mc = new THREE.CatmullRomCurve3([new THREE.Vector3(0.004, 0, 0), new THREE.Vector3(0.028, -0.01, 0.004), new THREE.Vector3(0.052, -0.004, 0.012), new THREE.Vector3(0.064, 0.014, 0.018), new THREE.Vector3(0.058, 0.026, 0.02)]);
+    const mG = new THREE.TubeGeometry(mc, 20, 0.0085, 8, false);
+    F.moust = [-1, 1].map((sx) => { const m = mesh(mG, M.dark, false); m.position.set(0, 0.066, -0.112); m.scale.x = sx; head.add(m); return m; });
+    this.expr = { jaw: 0, smile: 0, brow: 0, browUp: 0, wide: 0, puff: 0, pucker: 0, blinkL: 0, blinkR: 0 }; this.blinkT = 2;
     // pagdi (turban), jewel and plume
-    const tur = new THREE.Group(); tur.position.y = 0.17; head.add(tur);
+    const tur = new THREE.Group(); tur.position.y = 0.195; head.add(tur);
     const dome = mesh(new THREE.SphereGeometry(0.16, 28, 18), M.saffron); dome.scale.set(1.05, 0.78, 1.1); dome.position.set(0, 0.04, 0.01); tur.add(dome);
-    for (let i = 0; i < 3; i++) { const t = mesh(new THREE.TorusGeometry(0.15 - i * 0.02, 0.016, 8, 36), i % 2 ? M.saffron : M.red); t.rotation.set(Math.PI / 2 + 0.45 - i * 0.3, 0, 0); t.position.set(0, 0.02 + i * 0.035, 0.0); t.scale.set(1.05, 1.1, 1); tur.add(t); }
+    for (let i = 0; i < 3; i++) { const t = mesh(new THREE.TorusGeometry(0.15 - i * 0.02, 0.016, 8, 36), i % 2 ? M.saffronB : M.red); t.rotation.set(Math.PI / 2 + 0.45 - i * 0.3, 0, 0); t.position.set(0, 0.02 + i * 0.035, 0.0); t.scale.set(1.05, 1.1, 1); tur.add(t); }
     const band = mesh(new THREE.TorusGeometry(0.143, 0.011, 6, 32), M.gold); band.rotation.x = Math.PI / 2; band.position.y = -0.02; tur.add(band);
     const jewel = mesh(new THREE.SphereGeometry(0.032, 14, 10), M.emerald); jewel.position.set(0, 0.05, -0.16); tur.add(jewel);
     const jb = mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 16), M.gold); jb.position.set(0, 0.05, -0.16); tur.add(jb);
-    for (let i = 0; i < 5; i++) { const p = mesh(new THREE.SphereGeometry(0.012, 6, 5), M.pearl, false); p.position.set(0, 0.0 - i * 0.02, -0.16); tur.add(p); }
+    for (let i = 0; i < 2; i++) { const p = mesh(new THREE.SphereGeometry(0.011, 8, 6), M.pearl, false); p.position.set(0, 0.09 + i * 0.022, -0.158); tur.add(p); }
     const plumeC = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.06, -0.16), new THREE.Vector3(0, 0.2, -0.15), new THREE.Vector3(0, 0.3, -0.07), new THREE.Vector3(0, 0.32, 0.05)]);
     const plume = this.plume = mesh(new THREE.TubeGeometry(plumeC, 16, 0.016, 6, false), M.plume); tur.add(plume);
     const crest = mesh(new THREE.ConeGeometry(0.03, 0.12, 8), M.gold); crest.position.set(0, 0.13, -0.12); tur.add(crest);
@@ -158,12 +182,16 @@ export class King {
     this.nocked = buildArrowMesh(M); this.nocked.visible = false; root.add(this.nocked);
     const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
     this.string = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xf8f0d8 })); this.string.frustumCulled = false; root.add(this.string); this.string.visible = false;
-    // golden dhal shield shown while guarding
+    // dhal: round shield carried in the free (left) hand; raise that hand to block
     const sh = this.shield = new THREE.Group();
-    const disc = mesh(new THREE.SphereGeometry(0.34, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.32), M.gold); disc.rotation.x = -Math.PI / 2; sh.add(disc);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const b = mesh(new THREE.SphereGeometry(0.035, 10, 8), M.goldDark); b.position.set(Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.13); sh.add(b); }
-    const rim = mesh(new THREE.TorusGeometry(0.29, 0.02, 8, 32), M.goldDark); rim.position.z = -0.045; sh.add(rim);
-    sh.visible = false; root.add(sh);
+    const dg = new THREE.SphereGeometry(0.33, 40, 16, 0, Math.PI * 2, 0, Math.PI * 0.3); dg.rotateX(-Math.PI / 2);
+    const faceM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: shieldFace(0x5a1a0c, 0xe0ab3c), metalness: 0.35, roughness: 0.4, clearcoat: 0.7 });
+    const disc = mesh(dg, faceM); sh.add(disc);
+    const back = mesh(new THREE.CircleGeometry(0.31, 40), faceM); back.position.z = 0.005; back.rotation.y = Math.PI; sh.add(back);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const b = mesh(new THREE.SphereGeometry(0.03, 14, 10), M.gold); b.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, -0.155); sh.add(b); }
+    const boss = mesh(new THREE.SphereGeometry(0.05, 16, 10), M.gold); boss.position.z = -0.17; boss.scale.z = 0.6; sh.add(boss);
+    const rim = mesh(new THREE.TorusGeometry(0.31, 0.018, 10, 48), M.gold); rim.position.z = -0.03; sh.add(rim);
+    root.add(sh); this.guardK = 0;
     // fury aura on the blade
     this.glow = new THREE.PointLight(0xff5a1f, 0, 3, 2); this.sword.add(this.glow); this.glow.position.y = 0.6;
 
@@ -196,9 +224,10 @@ export class King {
     const st = this.state;
     // whole-body: crouch and jump
     st.crouch += ((info.crouch || 0) - st.crouch) * Math.min(1, dt * 10);
-    if (info.jump && !st.air) { st.vy = 4.3; st.air = true; }
-    if (st.air) { st.vy -= 12 * dt; st.y += st.vy * dt; if (st.y <= 0) { st.y = 0; st.vy = 0; st.air = false; } }
-    this.hips.position.y = 1.0 - 0.36 * st.crouch + st.y;
+    if (info.jump && !st.air) { st.vy = info.jumpPower || 4.3; st.air = true; st.bigJump = st.vy > 7; }
+    if (st.air) { st.vy -= (st.bigJump ? 14 : 12) * dt; st.y += st.vy * dt; if (st.y <= 0) { st.y = 0; st.vy = 0; st.air = false; st.landed = true; } }
+    st.mountK = (st.mountK || 0) + (((st.mount || 0) ? 1 : 0) - (st.mountK || 0)) * Math.min(1, dt * 6);
+    this.hips.position.y = 1.0 - 0.36 * st.crouch * (1 - st.mountK) + st.y + st.mountK * 1.55;
     // torso from shoulder line and spine direction
     const u = _v.set(rig.spine.x, rig.spine.y, rig.spine.z).normalize();
     if (u.y < 0.5) { u.y = 0.5; u.normalize(); }
@@ -224,7 +253,9 @@ export class King {
     st.speed += ((info.speed || 0) - st.speed) * Math.min(1, dt * 6);
     st.runPhase += dt * (4 + st.speed * 2.4);
     const sw = Math.min(1, st.speed / 3);
-    if (rig.thL && rig.shL) {
+    if (st.mountK > 0.5) {
+      for (const [Lg, sx] of [[this.LL, -1], [this.RL, 1]]) { Lg.th.rotation.set(-1.25, 0, sx * -0.55); Lg.kn.rotation.set(1.5, 0, 0); Lg.an.rotation.set(-0.3, 0, 0); }
+    } else if (rig.thL && rig.shL) {
       King.aim(this.LL.th, rig.thL, new THREE.Quaternion(), DOWN, 0.6); King.aim(this.LL.kn, rig.shL, this.LL.th.quaternion, DOWN, 0.6);
       King.aim(this.RL.th, rig.thR, new THREE.Quaternion(), DOWN, 0.6); King.aim(this.RL.kn, rig.shR, this.RL.th.quaternion, DOWN, 0.6);
     } else {
@@ -245,7 +276,7 @@ export class King {
 
   // bow, string, nocked arrow and shield visuals
   weapons(body, fury, t) {
-    const B = body.bow; const drawing = B.state === 'nocked' || B.state === 'drawing';
+    const B = body.bow; const drawing = B.state === 'drawing';
     const S = this.swordSide, O = S === 'R' ? 'L' : 'R';
     const bowSide = drawing ? B.bowHand : O;
     const bowHand = bowSide === 'R' ? this.R.hand : this.L.hand, drawHand = bowSide === 'R' ? this.L.hand : this.R.hand;
@@ -271,16 +302,46 @@ export class King {
       this.nocked.position.copy(mid).addScaledVector(toBow.clone().normalize(), 0.4);
       this.nocked.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), toBow.normalize());
     }
-    this.shield.visible = !!body.guard && !drawing;
+    // the dhal rides on the free hand; raised in front when guarding, held at the side otherwise
+    this.shield.visible = !drawing;
     if (this.shield.visible) {
       this.root.updateMatrixWorld(true);
-      const a = this.L.hand.getWorldPosition(new THREE.Vector3()), b = this.R.hand.getWorldPosition(new THREE.Vector3());
-      const mid = a.add(b).multiplyScalar(0.5); this.root.worldToLocal(mid); mid.z -= 0.12;
-      this.shield.position.copy(mid); this.shield.rotation.set(0, 0, 0);
+      const offHand = this.swordSide === 'R' ? this.L.hand : this.R.hand; const sx = this.swordSide === 'R' ? -1 : 1;
+      const hp = offHand.getWorldPosition(new THREE.Vector3()); this.root.worldToLocal(hp);
+      this.guardK += ((body.guard ? 1 : 0) - this.guardK) * 0.35;
+      const g = this.guardK;
+      const side = new THREE.Vector3(hp.x + sx * 0.14, hp.y + 0.05, hp.z + 0.02);
+      const front = new THREE.Vector3(hp.x * 0.5, Math.max(hp.y, 1.35), Math.min(hp.z, -0.25) - 0.12);
+      this.shield.position.lerpVectors(side, front, g);
+      const qs = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, sx * 0.75, 0)); const qf = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, sx * 0.15, 0));
+      this.shield.quaternion.slerpQuaternions(qs, qf, g);
     }
     const f = fury ? 1 : 0;
     this.glow.intensity += ((f ? 6 + Math.sin(t * 20) * 2 : 0) - this.glow.intensity) * 0.3;
     this.M.steel.emissive.setRGB(f * 0.9, f * 0.25, 0);
+  }
+
+  // copy the player's face onto the king
+  expression(F, dt) {
+    const E = this.expr, k = Math.min(1, dt * 14), f = this.face;
+    const src = F && F.vis ? F : null;
+    for (const key of ['jaw', 'smile', 'brow', 'browUp', 'wide', 'puff', 'pucker']) E[key] += (((src && src[key]) || 0) - E[key]) * k;
+    this.blinkT -= dt; let auto = 0; if (!src) { if (this.blinkT < 0) { this.blinkT = 2 + Math.random() * 3; } auto = this.blinkT < 0.12 ? 1 : 0; }
+    E.blinkL += (((src ? src.blinkL : auto) || 0) - E.blinkL) * Math.min(1, dt * 25); E.blinkR += (((src ? src.blinkR : auto) || 0) - E.blinkR) * Math.min(1, dt * 25);
+    const jaw = Math.min(1, E.jaw * 1.2), sm = Math.min(1, E.smile * 1.2);
+    f.lids.forEach((l, i) => { const b = i === 0 ? E.blinkR : E.blinkL; l.rotation.x = 1.45 + E.wide * 0.4 + E.browUp * 0.15 - Math.min(1, b * 1.15) * 2.6 - E.brow * 0.45; });
+    f.eyes.forEach((e) => { e.scale.y = 1 - sm * 0.18; });
+    f.brows.forEach(({ m, sx }) => { m.position.y = 0.152 + E.browUp * 0.016 - E.brow * 0.012; m.rotation.z = sx * (E.brow * 0.45 - E.browUp * 0.25); });
+    f.cheeks.forEach((c, i) => { const p = 1 + E.puff * 0.8 + sm * 0.25; c.scale.set(p, p, p); c.position.y = 0.072 + sm * 0.008; });
+    f.cavity.scale.set(1.3 + sm * 0.6 + jaw * 0.3 - E.pucker * 0.6, 0.15 + jaw * 1.9 + sm * 0.2, 0.6);
+    f.cavity.position.y = -jaw * 0.016;
+    f.teeth.visible = jaw > 0.12 || sm > 0.35; f.teeth.scale.x = 1 + sm * 0.4;
+    f.upper.position.y = 0.006 + sm * 0.002; f.upper.scale.set(1, 1 + sm * 0.3 - E.pucker * 0.4, 1);
+    f.lower.position.y = -0.006 - jaw * 0.03; f.lower.scale.set(1, 1 + sm * 0.2 - E.pucker * 0.4, 1);
+    f.corners.forEach((c, i) => { const sx = i ? 1 : -1; c.position.set(sx * (0.026 + sm * 0.01 - E.pucker * 0.012), sm * 0.014 - jaw * 0.012, -0.008 - E.pucker * 0.01); });
+    f.mouth.position.z = -0.104 - E.pucker * 0.01;
+    f.jaw.rotation.x = jaw * 0.22;
+    f.moust.forEach((m) => { m.rotation.z = m.scale.x * sm * 0.25; m.position.y = 0.066 + sm * 0.004 + jaw * 0.004; });
   }
 
   // blade segment in world space (hilt and tip)

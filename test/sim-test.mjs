@@ -1,4 +1,4 @@
-import * as THREE from '../lib/three.module.js';
+import * as THREE from 'three';
 import { Game } from '../js/game.js';
 import { BodyState } from '../js/pose.js';
 import { SimPlayer } from '../js/sim.js';

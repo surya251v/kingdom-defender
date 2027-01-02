@@ -31,7 +31,7 @@ export class SimPlayer {
     this.wr = { L: { x: -0.18, y: 0.25, z: -0.3 }, R: { x: 0.2, y: 0.3, z: -0.35 } };
     this.stick = { L: { x: 0, y: 0.6, z: -0.8 }, R: { x: 0.1, y: 0.7, z: -0.7 } };
     this.open = { L: 0.6, R: 0.6 };
-    this.cool = { bow: 2, knife: 3, roar: 4, smile: 6, conch: 18, hawk: 25, cmd: 30, jump: 0 };
+    this.cool = { react: 0, bow: 2, knife: 3, roar: 4, smile: 6, conch: 18, hawk: 25, cmd: 30, jump: 0 };
     this.kneePh = 0;
   }
 
@@ -51,7 +51,8 @@ export class SimPlayer {
     }
     const rel = (e) => { const dx = e.root.position.x - kp.x, dz = e.root.position.z - kp.z; return { x: dx * r.x + dz * r.z, z: dx * f.x + dz * f.z, d: Math.hypot(dx, dz) }; };
     if (near) { const q = rel(near); const ang = Math.atan2(q.x, q.z); this.body.yaw = Math.abs(ang) > 0.5 ? -Math.sign(ang) * 0.75 : 0; }
-    if (warn && warn.state === 'windup' && warn.atkT > warn.T.windup * 0.4) {
+    if (warn && warn.state === 'windup' && warn.atkT > warn.T.windup * 0.4 && (C.react || 0) <= 0) {
+      C.react = 1.0;
       if (warn.band === 'high') return this.set('duck', 0.7);
       if (warn.band === 'low' && C.jump <= 0) { C.jump = 1.5; return this.set('jump', 0.55); }
       return this.set('guard', 0.6);

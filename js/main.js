@@ -1,5 +1,10 @@
 // Kingdom Defender - start-up, screens, camera, render loop and HUD.
-import * as THREE from '../lib/three.module.js';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { setAnisotropy } from './textures.js';
 import { Game } from './game.js';
 import { BodyState } from './pose.js';
 import { SimPlayer } from './sim.js';
@@ -24,13 +29,24 @@ try {
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+setAnisotropy(Math.min(16, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
 const maxDpr = Math.min(window.devicePixelRatio || 1, 3);
-let pr = S.quality === 'fast' ? 1 : S.quality === 'sharp' ? maxDpr : Math.min(maxDpr, 2);
+let pr = S.quality === 'fast' ? Math.min(maxDpr, 1.25) : maxDpr; // full device sharpness unless the phone struggles
+let composer = null, bloom = null, useBloom = S.quality !== 'fast';
+function makeComposer() {
+  try {
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.86); composer.addPass(bloom); composer.addPass(new OutputPass());
+  } catch (e) { console.warn('bloom off', e); composer = null; useBloom = false; }
+}
+makeComposer();
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); }
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize); if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
@@ -67,7 +83,7 @@ const segs = []; const syncAll = () => segs.forEach((f) => f());
 seg('diffSeg', 'diff'); seg('handSeg', 'hand'); seg('qualSeg', 'quality', setQuality); seg('qualSeg2', 'quality', setQuality);
 seg('soundSeg', 'sound', (v) => sound.setOn(v === '1')); seg('soundSeg2', 'sound', (v) => sound.setOn(v === '1'));
 seg('trackSeg', 'track', (v) => { if (tracker) tracker.mode = v; });
-function setQuality(q) { pr = q === 'fast' ? 1 : q === 'sharp' ? maxDpr : Math.min(maxDpr, 2); resize(); }
+function setQuality(q) { pr = q === 'fast' ? Math.min(maxDpr, 1.25) : maxDpr; useBloom = q !== 'fast' && !!composer; resize(); }
 $('best').textContent = S.best;
 
 function show(id, on) { $(id).classList.toggle('show', on); }
@@ -202,7 +218,9 @@ function hud(s) {
   $('kn').textContent = s.knives;
   const bb = $('bossbar'); if (s.boss) { bb.style.display = 'block'; $('bossname').textContent = s.boss.name; bb.querySelector('i').style.width = `${Math.max(0, s.boss.hp) * 100}%`; } else bb.style.display = 'none';
   $('hawk').style.opacity = s.hawk ? 1 : 0; $('fury').style.opacity = s.fury ? 1 : 0;
-  lastFace = s.face; drawPortrait(s.face, s.fury);
+  lastFace = s.face;
+  const bm = $('bowMeter'); if (s.bowState === 'drawing' || s.bowState === 'nocked') { bm.style.display = 'block'; bm.querySelector('i').style.width = `${Math.round(Math.max(s.bow, 0) * 100)}%`; bm.querySelector('.lbl').textContent = s.bowState === 'nocked' ? 'Arrow ready: pull one hand back' : s.bowSteady > 0.1 ? 'Hold still...' : 'Bow drawn: hold still to shoot'; } else bm.style.display = 'none';
+  $('power').textContent = s.power ? `${s.power.name}: ${Math.ceil(s.power.t)} s` : `${5 - s.streak} more knockouts for a power`;
 }
 const pctx = $('portrait').getContext('2d');
 function drawPortrait(F, fury) {
@@ -259,8 +277,6 @@ let last = performance.now(), t = 0, fpsAcc = 0, fpsN = 0, fps = 60, lastPip = n
 function perfText() { return `${Math.round(fps)} frames a second · sharpness ${pr.toFixed(2)}x${tracker ? ` · tracking ${tracker.ms.toFixed(0)} ms` : ''}`; }
 function loop(now) {
   requestAnimationFrame(loop);
-// test hook: fast-forward the battle without drawing (used by automated tests only)
-window.__kd = { get game() { return game; }, get mode() { return mode; }, advance(sec) { const dt = 1 / 30; for (let i = 0; i < sec * 30; i++) { t += dt; let a = vbody; if (mode === 'demo') { sim.think(game, dt); sim.step(dt); body.update(sim.frame(), t, dt); a = body; } game.update(dt, a, t); } } };
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 2) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; autoQuality(); }
@@ -282,7 +298,27 @@ window.__kd = { get game() { return game; }, get mode() { return mode; }, advanc
   if (mode === 'menu') { game.time += dt; game.king.pose(vbody.rig, { crouch: 0, speed: 0 }, dt, t); game.world.update(dt, t, game.king.root.position); menuCam(t); }
   else if (!calibrating || game.state !== 'ready') game.update(dt, active, t);
   else { game.king.pose(active.rig, { crouch: 0, speed: 0 }, dt, t); game.updateCamera(dt); game.world.update(dt, t, game.king.root.position); }
-  renderer.render(scene, camera);
+  if (useBloom && composer) composer.render(); else renderer.render(scene, camera);
+  if (mode !== 'menu') renderFaceCam();
+}
+// the king's face, filmed from the front and shown in the corner, so you can see your expressions on him
+const faceCam = new THREE.PerspectiveCamera(20, 1, 0.05, 6); faceCam.layers.set(1);
+const faceLight = new THREE.PointLight(0xfff0dd, 2.2, 3, 1.5); faceLight.layers.set(1);
+let faceLayered = null;
+function renderFaceCam() {
+  const el = $('portrait'); if (!el || !$('hud').classList.contains('on')) return;
+  const k = game.king;
+  if (faceLayered !== k) { faceLayered = k; k.head.traverse((o) => o.layers.enable(1)); scene.traverse((o) => { if (o.isLight) o.layers.enable(1); }); scene.add(faceLight); faceLight.layers.set(1); }
+  const r = el.getBoundingClientRect(); const b = 3;
+  const hp = k.head.localToWorld(new THREE.Vector3(0, 0.1, 0)); const q = k.head.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  faceCam.position.copy(hp).addScaledVector(fwd, 0.95).addScaledVector(up, 0.06); faceCam.up.copy(up); faceCam.lookAt(hp.clone().addScaledVector(up, 0.03)); faceCam.updateProjectionMatrix(); faceLight.position.copy(faceCam.position).addScaledVector(up, 0.3);
+  const x = r.left + b, y = window.innerHeight - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b;
+  const shadowAuto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
+  renderer.setClearColor(0x3b1608, 1); const ac = renderer.autoClear; renderer.autoClear = false; renderer.clear(true, true, false);
+  const bg = scene.background; scene.background = null; renderer.render(scene, faceCam); scene.background = bg;
+  renderer.autoClear = ac; renderer.setScissorTest(false); renderer.setViewport(0, 0, window.innerWidth, window.innerHeight); renderer.shadowMap.autoUpdate = shadowAuto;
 }
 function menuCam(tt) {
   const a = tt * 0.12; const r = 6.5; camera.position.set(Math.sin(a) * r, 2.2 + Math.sin(tt * 0.3) * 0.3, Math.cos(a) * r); camera.lookAt(0, 1.4, 0);
@@ -291,9 +327,11 @@ let qualityCool = 4;
 function autoQuality() {
   if (S.quality !== 'auto' || mode === 'menu') return;
   qualityCool--; if (qualityCool > 0) return;
-  if (fps < 40 && pr > 1) { pr = Math.max(1, pr - 0.25); resize(); qualityCool = 2; }
-  else if (fps > 57 && pr < maxDpr) { pr = Math.min(maxDpr, pr + 0.25); resize(); qualityCool = 3; }
+  if (fps < 33) { if (pr > 2) { pr = Math.max(2, pr - 0.5); resize(); } else if (useBloom) { useBloom = false; } else if (pr > 1.5) { pr = Math.max(1.5, pr - 0.25); resize(); } qualityCool = 2; }
+  else if (fps > 56) { if (pr < maxDpr) { pr = Math.min(maxDpr, pr + 0.25); resize(); } else if (!useBloom && composer) useBloom = true; qualityCool = 3; }
   if (tracker && mode === 'camera' && S.track === 'balanced' && tracker.ms < 14 && fps > 50) tracker.mode = 'full';
   else if (tracker && tracker.mode === 'full' && fps < 35) tracker.mode = 'balanced';
 }
 requestAnimationFrame(loop);
+// test hook: fast-forward the battle without drawing (used by automated tests only)
+window.__kd = { get game() { return game; }, get mode() { return mode; }, advance(sec) { const dt = 1 / 30; for (let i = 0; i < sec * 30; i++) { t += dt; let a = vbody; if (mode === 'demo') { sim.think(game, dt); sim.step(dt); body.update(sim.frame(), t, dt); a = body; } game.update(dt, a, t); } } };
