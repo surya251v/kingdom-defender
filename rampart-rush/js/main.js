@@ -85,7 +85,7 @@ function newGame(m) {
 }
 function startCountdown() { countdown = 3; $('count').textContent = '3'; $('count').classList.remove('hide'); }
 
-function show(id, on) { $(id).classList.toggle('hide', !on); }
+function show(id, on) { $(id).classList.toggle('hide', !on); if (id === 'calib') { $('pip').classList.toggle('big', on); if (on) $('pip').classList.remove('off'); } }
 let hintT = 0; function hint(txt, secs = 3) { $('hint').textContent = txt; $('hint').classList.add('on'); hintT = secs; }
 let toastT = 0; function toast(txt, secs = 1.2) { $('toast').textContent = txt; $('toast').classList.add('on'); toastT = secs; }
 
@@ -169,7 +169,15 @@ const pipc = $('pipc'), pctx = pipc.getContext('2d');
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 function drawPip(lm) {
   const w = pipc.clientWidth * 2, h = pipc.clientHeight * 2; if (pipc.width !== w) { pipc.width = w; pipc.height = h; }
-  pctx.clearRect(0, 0, w, h); if (!lm) return; const v = $('cam'); const va = v.videoWidth / v.videoHeight || 4 / 3, ca = w / h;
+  pctx.clearRect(0, 0, w, h);
+  if (calibrating) { // the box to stand in: head at the top, knees near the bottom
+    const f = motion ? motion.view.frame : 'none'; const good = f === 'full'; pctx.setLineDash([14, 10]); pctx.lineWidth = 5;
+    pctx.strokeStyle = good ? 'rgba(120,255,170,.95)' : lm ? 'rgba(255,200,80,.95)' : 'rgba(255,120,90,.95)';
+    const bw = w * 0.36, bx = (w - bw) / 2; pctx.strokeRect(bx, h * 0.05, bw, h * 0.9); pctx.setLineDash([]);
+    pctx.fillStyle = 'rgba(0,0,0,.55)'; pctx.fillRect(0, h - 44, w, 44); pctx.fillStyle = '#fff'; pctx.font = 'bold 26px sans-serif'; pctx.textAlign = 'center';
+    pctx.fillText(!lm ? 'Nobody in view' : good ? 'Perfect, hold still' : f === 'hips' ? 'A bit further back' : 'Step back: knees in the box', w / 2, h - 13);
+  }
+  if (!lm) return; const v = $('cam'); const va = v.videoWidth / v.videoHeight || 4 / 3, ca = w / h;
   // the preview crops the video to fill the box, so map the same way
   let sx = w, sy = h, ox = 0, oy = 0; if (va > ca) { sx = h * va; ox = (w - sx) / 2; } else { sy = w / va; oy = (h - sy) / 2; }
   const P = (i) => [ox + (1 - lm[i].x) * sx, oy + lm[i].y * sy];
@@ -182,16 +190,20 @@ function cameraStep(t, dt) {
   const v = $('cam'); const lm = tracker.detect(v, performance.now());
   if (lm === undefined) { if (!motion.present) game.setRun(0.6); return; }
   lastLm = lm; const aspect = (v.videoWidth / v.videoHeight) || 4 / 3;
-  motion.update(lm, t, aspect); if (S.pip === '1') drawPip(lm);
+  motion.update(lm, t, aspect); if (S.pip === '1' || calibrating) drawPip(lm);
   const evs = motion.take();
   if (calibrating) {
     const p = motion.calibProgress; $('ring').style.background = `conic-gradient(var(--gold) ${p * 360}deg, rgba(255,255,255,.12) 0deg)`;
-    $('calibTxt').textContent = !lm ? 'I can\'t see anyone yet. Prop the phone up sideways and step back into the picture.' : !motion.view.legs && motion.buf.length > 4 ? 'Step back a little more so I can see your knees, then hold still.' : 'Great, now hold still for a moment.';
-    if (evs.includes('calibrated')) { calibrating = false; show('calib', false); $('calibHead').textContent = 'Stand where I can see you'; sound.cheer(); if (game.state === 'ready') startCountdown(); else if (turnPause) { resumeT = 3; $('count').textContent = '3'; $('count').classList.remove('hide'); } }
+    const f = motion.view.frame; const waited = motion.calStart != null ? t - motion.calStart : 0;
+    $('calibTxt').textContent = !lm ? 'I can\'t see anyone yet. Prop the phone up sideways at about waist height, facing you, and step into the picture.'
+      : f === 'full' ? 'Great, now hold still for a moment.'
+      : waited > 3.5 ? 'Hold still: I\'ll follow your head and shoulders. Stepping back until your knees are in the box works even better.'
+      : f === 'hips' ? 'A little further back, so your knees fit in the box too.' : 'Step back until your head to your knees fit inside the box on the camera picture.';
+    if (evs.includes('calibrated')) { calibrating = false; show('calib', false); $('pip').classList.remove('big'); $('pip').classList.toggle('off', S.pip !== '1'); if (motion.cal && (motion.cal.frame === 'upper' || motion.cal.frame === 'head')) setTimeout(() => hint('Playing from your head and shoulders. Jump and bend clearly; stepping back so your knees show works best.', 5), 3500); $('calibHead').textContent = 'Stand where I can see you'; sound.cheer(); if (game.state === 'ready') startCountdown(); else if (turnPause) { resumeT = 3; $('count').textContent = '3'; $('count').classList.remove('hide'); } }
     return;
   }
   if (countdown > 0 || game.state !== 'run' || paused) return;
-  for (const e of evs) { if (e === 'jump') game.jump(); else if (e === 'duck') game.duck(true); else if (e === 'left') game.left(); else if (e === 'right') game.right(); }
+  for (const e of evs) { game.countMove(e); if (e === 'jump') game.jump(); else if (e === 'duck') game.duck(true); else if (e === 'left') game.left(); else if (e === 'right') game.right(); }
   if (!motion.ducking) game.release();
   if (motion.steps > lastStepCount) { game.addStep(motion.steps - lastStepCount); lastStepCount = motion.steps; }
   if (motion.present) { game.setRun(motion.run); lostT = 0; } else { game.setRun(0.6); lostT += dt; if (lostT > 1.2 && hintT <= 0) hint('I can\'t see you. Step back into the picture.', 2); }
@@ -328,5 +340,5 @@ function autoQuality() {
 if (params.get('mode') === 'demo') { show('menu', false); newGame('demo'); }
 else if (params.get('mode') === 'touch') { show('menu', false); newGame('touch'); }
 requestAnimationFrame(frame);
-window.__rr = { scene, world, get game() { return game; }, get T() { return T; }, get countdown() { return countdown; }, get mode() { return mode; }, get fps() { return fps; }, get pr() { return pr; }, renderer, newGame, setPause, get state() { return { paused, turnPause, calibrating, resumeT, countdown }; },
+window.__rr = { scene, world, get game() { return game; }, get T() { return T; }, get countdown() { return countdown; }, get mode() { return mode; }, get fps() { return fps; }, get pr() { return pr; }, renderer, newGame, setPause, get state() { return { paused, turnPause, calibrating, resumeT, countdown }; }, get motion() { return motion; },
   stubCamera(fn) { motion = new Motion(); tracker = { detect: () => fn(performance.now() / 1000), ms: 0, delegate: 'test' }; newGame('camera'); calibrating = true; show('calib', true); } }; // for tests only

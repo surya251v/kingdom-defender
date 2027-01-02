@@ -57,10 +57,11 @@
   #rotate .btn { width: auto; margin: 0; padding: 9px 12px; font-size: 14px; white-space: nowrap; text-align: center; }
   #rotate .rot { font-size: 28px; display: inline-block; animation: turn 2.2s ease-in-out infinite; }
   @keyframes turn { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
-  @media (max-height: 380px) and (orientation: landscape) {
+  @media (max-height: 440px) and (orientation: landscape) {
     h1 { font-size: 28px; } .tag { display: none; } .btn small { display: none; } .btn { padding: 7px 11px; margin: 4px 0; }
     .card > .menu-grid > div:last-child .small { display: none; } .how li { padding: 3px 0; font-size: 12px; } .ic { width: 24px; height: 24px; font-size: 14px; }
     #calib .ring { width: 64px; height: 64px; margin: 6px auto; } #calib .ring span { width: 50px; height: 50px; font-size: 22px; }
+    #over .card { padding: 10px 14px; } #over h2 { font-size: 24px !important; } #oCheer { display: none; } #over .stat b { font-size: 16px; } #over .stat span { font-size: 11px; } #over .stats { margin: 5px 0; gap: 5px; } #over .stat { padding: 4px; } #over .work { padding: 6px 10px; margin: 4px 0; } #over .work h3 { font-size: 13px; margin-bottom: 2px; } #over .btn { padding: 8px; margin: 4px 0; }
     .chip { padding: 3px 7px; min-width: 46px; font-size: 11px; } .chip b { font-size: 14px; } #pip { bottom: calc(46px + var(--sab)); width: 20vmin; min-width: 96px; }
   }
   #err { color: #ffb4a0; font-size: 13px; margin-top: 6px; }
@@ -93,6 +94,10 @@
   #hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px 50px rgba(200, 20, 0, 0); transition: box-shadow .3s; z-index: 4; }
   /* camera preview */
   #pip { position: absolute; right: calc(12px + var(--sar)); bottom: calc(58px + var(--sab)); width: 22vmin; min-width: 110px; max-width: 190px; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; border: 2px solid var(--edge); background: #000; z-index: 6; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  #pip.big { width: min(44vw, 62vh * 1.33); max-width: 520px; min-width: 160px; right: calc(16px + var(--sar)); bottom: auto; top: 50%; transform: translateY(-50%); z-index: 11; }
+  #calib.screen { justify-content: flex-start; }
+  #calib .card { max-width: min(46vw, 460px) !important; }
+  @media (orientation: portrait) { #pip.big { width: 70vw; top: auto; bottom: calc(12px + var(--sab)); transform: none; right: 15vw; } #calib.screen { align-items: flex-start; justify-content: center; } #calib .card { max-width: 92vw !important; } }
   #pip.off { width: 2px; min-width: 2px; height: 2px; border: 0; opacity: .01; }
   #cam, #pipc { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #cam { transform: scaleX(-1); }
@@ -178,7 +183,7 @@
     <div class="card" style="max-width:460px;text-align:center;pointer-events:auto">
       <h2 class="serif" id="calibHead" style="margin:0;color:var(--gold)">Stand where I can see you</h2>
       <div class="ring" id="ring"><span>🧍</span></div>
-      <p class="small" id="calibTxt">Step back until your head, hips and knees are in the picture, then hold still for a moment.</p>
+      <p id="calibTxt" style="font-size:15px;line-height:1.4">Step back until your head to your knees fit inside the box on the camera picture, then hold still.</p>
     </div>
   </div>
 

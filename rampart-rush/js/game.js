@@ -49,17 +49,19 @@ export class Game {
   jump() {
     if (this.state !== 'run') return; const p = this.p;
     if (p.air) { if (p.y < 0.9 && p.vy < 0) p.bufJump = 0.25; return; }
-    p.vy = JUMP_V; p.air = true; p.slide = 0; this.work.jumps++; this.emit('jump');
+    p.vy = JUMP_V; p.air = true; p.slide = 0; if (!this.opts.camera) this.work.jumps++; this.emit('jump');
   }
   duck(hold = false) {
     if (this.state !== 'run') return; const p = this.p;
     if (p.air) { p.vy = Math.min(p.vy, -14); } // drop quickly, then slide on landing
-    if (p.slide <= 0) { this.work.ducks++; this.emit('slide'); }
+    if (p.slide <= 0) { if (!this.opts.camera) this.work.ducks++; this.emit('slide'); }
     p.slide = SLIDE_T; p.holdDuck = hold;
   }
   release() { this.p.holdDuck = false; }
   setRun(v) { this.run = clamp(v, 0, 1); }   // 0..1 from running on the spot (camera play)
   addStep(n = 1) { this.work.steps += n; }
+  // camera play counts every real jump and squat for the workout, even one made while the runner is still in the air
+  countMove(kind) { if (this.state === 'run') { if (kind === 'jump') this.work.jumps++; else if (kind === 'duck') this.work.ducks++; } }
 
   start() { if (this.state === 'ready') { this.state = 'run'; this.emit('start'); } }
 

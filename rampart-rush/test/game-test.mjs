@@ -18,7 +18,7 @@ for (const diff of ['easy', 'normal', 'hard']) {
 { const r = play('normal', 0.3, 0, 120, 5); ok(r.g.state === 'over' && r.t < 40, `doing nothing ends the run (${r.g.overReason} after ${r.t.toFixed(1)} s)`); }
 // camera player who stops running: tiger catches up
 { const r = play('normal', 0.3, 1, 120, 9, true, (t) => (t < 20 ? 1 : 0)); ok(r.g.state === 'over' && r.g.overReason === 'caught', `stopping running lets the tiger catch you (${r.t.toFixed(1)} s)`); }
-{ const r = play('normal', 0.3, 1, 90, 9, true, () => 1); ok(r.g.state === 'run' && r.g.work.activeTime > 85, `camera running counts active time ${r.g.work.activeTime.toFixed(0)} s, jumps ${r.g.work.jumps}, ducks ${r.g.work.ducks}, kcal ${r.g.kcal().toFixed(1)}`); }
+{ const r = play('normal', 0.3, 1, 90, 9, true, () => 1); ok(r.g.state === 'run' && r.g.work.activeTime > 85 && r.g.work.jumps === 0, `camera running counts active time ${r.g.work.activeTime.toFixed(0)} s, jumps ${r.g.work.jumps}, ducks ${r.g.work.ducks}, kcal ${r.g.kcal().toFixed(1)}`); }
 // obstacle spacing leaves time to react
 { const g = new Game({ difficulty: 'normal', seed: 3 }); g.start(); let minT = 9; let last = null; for (let i = 0; i < 60 * 180 && g.state === 'run'; i++) { g.p.safe = 9; g.chase = 1; g.step(1 / 60); }
   const o = g.obstacles.slice().sort((a, b) => a.z - b.z); for (let i = 1; i < o.length; i++) { const d = o[i].z - (o[i - 1].z + o[i - 1].len); if (d > 1) minT = Math.min(minT, d / g.speedAt(o[i].z)); }

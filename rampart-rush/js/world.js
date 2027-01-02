@@ -218,7 +218,7 @@ export class World {
   burst(x, y, z, n = 6, dust = false) {
     for (let i = 0; i < n; i++) {
       const p = this.parts.find((q) => q.life <= 0); if (!p) return;
-      p.s.material = dust ? this.dustMat : this.sparkMat; p.s.visible = true; p.life = p.max = dust ? 0.6 : 0.45; p.s.position.set(x, y, z);
+      p.s.material = dust ? this.dustMat : this.sparkMat; p.dust = dust; p.s.visible = true; p.life = p.max = dust ? 0.6 : 0.45; p.s.position.set(x, y, z);
       const a = Math.random() * Math.PI * 2; const sp = dust ? 1.5 : 3; p.v = new THREE.Vector3(Math.cos(a) * sp, (dust ? 0.6 : 2) + Math.random() * 2, Math.sin(a) * sp * 0.5); p.size = dust ? 0.9 : 0.32;
     }
   }
@@ -283,6 +283,6 @@ export class World {
     }
     this.coinIM.count = ci; this.gemIM.count = gm; this.coinIM.instanceMatrix.needsUpdate = true; this.gemIM.instanceMatrix.needsUpdate = true;
     // particles
-    for (const p of this.parts) { if (p.life <= 0) continue; p.life -= dt; if (p.life <= 0) { p.s.visible = false; continue; } p.s.position.addScaledVector(p.v, dt); p.v.y -= 5 * dt; const k = p.life / p.max; p.s.scale.setScalar(p.size * (0.5 + k)); p.s.material.opacity = dust ? k * 0.5 : k; }
+    for (const p of this.parts) { if (p.life <= 0) continue; p.life -= dt; if (p.life <= 0) { p.s.visible = false; continue; } p.s.position.addScaledVector(p.v, dt); p.v.y -= 5 * dt; const k = p.life / p.max; p.s.scale.setScalar(p.size * (0.5 + k)); p.s.material.opacity = p.dust ? k * 0.5 : k; }
   }
 }
