@@ -46,6 +46,10 @@ const V = () => new THREE.Vector3();
 const _f = new THREE.Vector3(), _r = new THREE.Vector3();
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
+// Each hero (the king, and the queen in the two-player mode) keeps its own copy of these.
+// Game code reads them through this.cur, the hero being handled right now.
+const HERO_KEYS = ['king', 'base', 'heading', 'offset', 'tmp', 'primed', 'swingOn', 'swingOffT', 'swordSpeed', 'fury', 'trail', 'trailPts', 'trailAge', 'kingSpeed', 'invuln', 'superJumpT', 'rideT', 'dino', 'stompCd', 'body'];
+
 export class Game {
   constructor(scene, camera, opts = {}) {
     this.scene = scene; this.camera = camera;
@@ -54,14 +58,20 @@ export class Game {
     this.sfx = opts.sfx || { play() {}, music() {} };
     this.hooks = { hud() {}, banner() {}, float() {}, hurt() {}, hint() {}, over() {}, msg() {}, ...(opts.hooks || {}) };
     this.world = buildWorld(scene, this.opts.quality);
-    this.king = new King(); scene.add(this.king.root); this.king.setSwordHand(this.opts.swordHand);
+    this.players = this.opts.players === 2 ? 2 : 1;
+    this.heroes = [];
+    for (let i = 0; i < this.players; i++) {
+      const h = { idx: i, tmp: { hilt: V(), tip: V(), pHilt: V(), pTip: V() }, base: V(), heading: 0, offset: 0 };
+      h.king = new King({ queen: i === 1 }); scene.add(h.king.root); h.king.setSwordHand(this.opts.swordHand);
+      this.heroes.push(h);
+    }
+    this.cur = this.heroes[0];
     this.M = this.king.M;
     this.dustTex = spriteTex('dust'); this.glowTex = spriteTex('glow'); this.sparkTex = spriteTex('glow'); this.flashTex = spriteTex('flash'); this.starTex = spriteTex('star');
     this.petalTex = spriteTex('petal'); this.flameTex = spriteTex('flame'); this.bloodTex = spriteTex('blood'); this.smokeTex = spriteTex('smoke');
     this.particles = []; this.projectiles = []; this.rings = []; this.allies = [];
     this.arrowProto = buildArrowMesh(this.M); this.enemyArrowProto = buildArrowMesh(this.M, 0x3b2a1a);
     this.knifeProto = this.makeKnife();
-    this.tmp = { hilt: V(), tip: V(), pHilt: V(), pTip: V() };
     this.reset();
   }
 
@@ -83,14 +93,21 @@ export class Game {
     this.kIdx = 0; this.waveIdx = 0; this.cycle = 0; this.state = 'ready'; this.stateT = 0; this.time = 0;
     this.queue = []; this.spawnT = 0; this.invuln = 0; this.lastHurt = -9; this.kos = 0; this.kingdomsWon = 0;
     this.cd = { roar: 0, smile: 0, conch: 0, hawk: 0, command: 0 };
-    this.hawkT = 0; this.shake = 0; this.swingId = 0; this.swingOn = false; this.swingOffT = 0; this.fury = false;
-    this.base = new THREE.Vector3(0, 0, 0); this.heading = 0; this.offset = 0;
+    this.hawkT = 0; this.shake = 0; this.swingId = 0;
     this.hintsShown = {}; this.hintT = 6; this.hudT = 0; this.boss = null; this.paused = false;
-    this.king.root.position.set(0, 0, 0); this.king.root.rotation.set(0, 0, 0);
-    this.king.state.y = 0; this.king.state.vy = 0; this.king.state.air = false;
+    if (this.players === 2) { this.maxHp = this.hp = 150; }
+    for (const h of this.heroes) {
+      this.cur = h;
+      const side = this.players === 2 ? (h.idx === 0 ? -1.3 : 1.3) : 0;
+      this.base.set(side, 0, 0); this.heading = 0; this.offset = 0; this.swingOn = false; this.swingOffT = 0; this.fury = false; this.invuln = 0;
+      this.king.root.position.set(side, 0, 0); this.king.root.rotation.set(0, 0, 0);
+      this.king.state.y = 0; this.king.state.vy = 0; this.king.state.air = false;
+      this.superJumpT = 0; this.rideT = 0; this.stompCd = 0; this.kingSpeed = 0;
+      if (this.dino) { this.king.root.remove(this.dino.root); } this.king.state.mount = 0;
+    }
+    this.cur = this.heroes[0];
     this.camPos = new THREE.Vector3(0, 3, 6); this.camLook = new THREE.Vector3(0, 1.3, -4);
-    this.streak = 0; this.rewardIdx = 0; this.superJumpT = 0; this.rideT = 0; this.freeze = 0; this.stompCd = 0;
-    if (this.dino) { this.king.root.remove(this.dino.root); } this.king.state.mount = 0;
+    this.streak = 0; this.rewardIdx = 0; this.freeze = 0;
     this.firstSword = true; this.stats = { slashHits: 0, arrows: 0, knives: 0, roars: 0, dodges: 0, blocks: 0, jumps: 0 };
     this.world.setKingdom(KINGDOMS[0]);
   }
@@ -108,7 +125,7 @@ export class Game {
 
   startWave() {
     const k = this.kingdom; const w = k.waves[this.waveIdx];
-    const q = []; for (const t in w) for (let i = 0; i < w[t]; i++) q.push(t);
+    const q = []; for (const t in w) for (let i = 0; i < Math.round(w[t] * (this.players === 2 ? 1.5 : 1)); i++) q.push(t);
     if (this.opts.diff === 'hard') q.push('soldier', 'spear');
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     this.queue = q; this.spawnT = 0.5; this.state = 'wave'; this.stateT = 0;
@@ -140,27 +157,32 @@ export class Game {
     e.root.position.set(clamp(x, -60, 60), 0, clamp(z, -140, 40));
     e.speed = e.T.speed * this.D.spd * (0.9 + Math.random() * 0.2);
     if (type === 'rider') { e.state = 'charge'; e.chargeDir = null; }
+    e.pref = (this.spawnN = (this.spawnN || 0) + 1) % 2; // in the two-player mode, enemies split between the king and the queen
     this.scene.add(e.root); this.enemies.push(e);
     return e;
   }
 
   alive() { return this.enemies.filter((e) => !e.dead); }
-  capFor() { const portrait = this.camera.aspect < 1; return (portrait ? 4 : 6) + this.D.cap; }
+  capFor() { const portrait = this.camera.aspect < 1; return (portrait ? 4 : 6) + this.D.cap + (this.players === 2 ? 2 : 0); }
 
   // ---------- main update ----------
-  update(dt, body, t) {
+  update(dt, bodyIn, t) {
     if (this.paused) return;
     dt = Math.min(dt, 0.05); this.time += dt; this.stateT += dt;
-    const ev = body.take ? body.take() : [];
-    const waiting = !body.present && this.state !== 'over';
-    if (waiting && this.state !== 'ready') { this.hooks.msg('Step back into view so I can see you'); }
+    const bodies = Array.isArray(bodyIn) ? bodyIn : [bodyIn];
+    const evs = this.heroes.map((h, i) => { const b = bodies[i] || bodies[0]; h.body = b; return i < bodies.length && b.take ? b.take() : []; });
+    const body = bodies[0];
+    const seen = this.heroes.map((h) => !!h.body.present);
+    const waiting = !seen.some(Boolean) && this.state !== 'over';
+    if (waiting && this.state !== 'ready') { this.hooks.msg(this.players === 2 ? 'Step back into view so I can see you both' : 'Step back into view so I can see you'); }
+    else if (this.players === 2 && this.state !== 'ready' && this.state !== 'over' && !seen[1]) this.hooks.msg('Queen, step into the right side of the picture');
+    else if (this.players === 2 && this.state !== 'ready' && this.state !== 'over' && !seen[0]) this.hooks.msg('King, step into the left side of the picture');
     else this.hooks.msg('');
     this.freeze = Math.max(0, this.freeze - dt);
     const ets = waiting ? 0 : (this.hawkT > 0 ? 0.35 : 1) * (this.freeze > 0 ? 0.06 : 1);
     this.hawkT = Math.max(0, this.hawkT - dt);
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
-    this.invuln = Math.max(0, this.invuln - dt);
-    this.fury = !!(body.face && body.face.vis && body.face.fierce > 0.35);
+    for (const h of this.heroes) { h.invuln = Math.max(0, (h.invuln || 0) - dt); h.fury = !!(h.body.face && h.body.face.vis && h.body.face.fierce > 0.35); }
 
     // flow
     if (this.state === 'intro' && this.stateT > 3.6) { this.waveIdx = 0; this.startWave(); }
@@ -168,24 +190,44 @@ export class Game {
     else if (this.state === 'between' && this.stateT > 2.6) { if (this.waveIdx >= 3) this.startBoss(); else this.startWave(); }
     else if (this.state === 'victory' && this.stateT > 4.5) { this.kIdx++; if (this.kIdx % KINGDOMS.length === 0) { this.cycle++; } this.startKingdom(); }
 
-    // king movement and pose
-    this.moveKing(dt, body, ev);
-    // events from the body
-    if (this.state !== 'over' && this.state !== 'ready') for (const e of ev) this.onEvent(e, body);
+    // each hero: movement, pose and the moves their player made
+    this.heroes.forEach((h, i) => {
+      this.cur = h; this.moveKing(dt, h.body, evs[i]);
+      if (this.state !== 'over' && this.state !== 'ready') for (const e of evs[i]) this.onEvent(e, h.body);
+    });
+    if (this.players === 2) this.keepTogether(dt);
     // regen and knives
     if (this.time - this.lastHurt > 4 && this.hp > 0) this.hp = Math.min(this.maxHp, this.hp + this.D.regen * dt);
     this.knifeT += dt; if (this.knifeT > 2.2) { this.knifeT = 0; this.knives = Math.min(6, this.knives + 1); }
     this.comboT -= dt; if (this.comboT <= 0) this.combo = 0;
 
-    this.swordCombat(dt, body);
+    for (const h of this.heroes) { this.cur = h; this.swordCombat(dt, h.body); }
+    this.cur = this.heroes[0];
     this.updateEnemies(dt * ets, t, dt);
     this.updateProjectiles(dt, ets);
     this.updateAllies(dt);
     this.updateFx(dt);
     this.updateCamera(dt);
+    this.cur = this.heroes[0];
     this.world.update(dt, t, this.king.root.position);
     this.updateHints(dt);
     this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.1; this.emitHud(body); }
+  }
+
+  // two heroes: keep a little space between them, and don't let one wander far from the other
+  keepTogether(dt) {
+    const [a, b] = this.heroes; const d = V().subVectors(b.base, a.base).setY(0); const l = d.length() || 1e-3;
+    if (l < 1.5) { const p = d.multiplyScalar((1.5 - l) / l * 0.5); a.base.sub(p); b.base.add(p); }
+    else if (l > 12) { const p = d.multiplyScalar((l - 12) / l * 0.5 * Math.min(1, dt * 4)); a.base.add(p); b.base.sub(p); }
+  }
+
+  // which hero an enemy goes after: the nearest one whose player is in view
+  targetOf(e) {
+    if (this.players === 1) return this.heroes[0];
+    if (e.tgt && (e.tgtT -= 1 / 30) > 0) return e.tgt;
+    const p = e.root.position; let best = null, bd = 1e9;
+    for (const h of this.heroes) { const q = h.king.root.position; let d = Math.hypot(q.x - p.x, q.z - p.z); if (!h.body || !h.body.present) d += 30; if (e.tgt === h) d -= 2; if (e.pref !== h.idx) d += 3; if (d < bd) { bd = d; best = h; } }
+    e.tgt = best; e.tgtT = 1.5; return best;
   }
 
   runWave(dt) {
@@ -204,7 +246,7 @@ export class Game {
   }
 
   moveKing(dt, body, ev) {
-    const info = body.root || { crouch: 0, lateral: 0, run: 0, turn: 0 };
+    const info = (body.present !== false && body.root) || { crouch: 0, lateral: 0, run: 0, turn: 0 };
     const over = this.state === 'over' || this.state === 'ready';
     const run = over ? 0 : (info.run || 0), turn = over ? 0 : (info.turn || 0);
     this.heading += turn * 1.5 * dt;
@@ -303,7 +345,7 @@ export class Game {
     const proto = kind === 'knife' ? this.knifeProto : kind === 'earrow' || kind === 'spear' ? this.enemyArrowProto : this.arrowProto;
     const mesh = proto.clone(); mesh.position.copy(pos); if (kind === 'spear') mesh.scale.set(2, 2, 2.6);
     this.scene.add(mesh);
-    const p = { kind, mesh, pos: pos.clone(), prev: pos.clone(), vel: vel.clone(), life: 4, hit: new Set(), g: o.g ?? 9.8, ...o };
+    const p = { kind, mesh, pos: pos.clone(), prev: pos.clone(), vel: vel.clone(), life: 4, hit: new Set(), g: o.g ?? 9.8, hero: this.cur, ...o };
     this.projectiles.push(p); return p;
   }
 
@@ -418,7 +460,7 @@ export class Game {
 
   reward() {
     const kind = this.rewardIdx++ % 2 === 0 ? 'jump' : 'dino';
-    if (kind === 'jump') { this.superJumpT = 20; this.hooks.banner('Power unlocked: Garuda Leap!', 'Jump to leap high, land to shake the ground (20 s)', 2600); this.sfx.play('power'); }
+    if (kind === 'jump') { this.superJumpT = 20; this.hooks.banner(this.players === 2 ? `${this.cur.idx ? 'Queen' : 'King'}: Garuda Leap!` : 'Power unlocked: Garuda Leap!', 'Jump to leap high, land to shake the ground (20 s)', 2600); this.sfx.play('power'); }
     else this.mountDino();
   }
 
@@ -426,7 +468,7 @@ export class Game {
     if (!this.dino) this.dino = new Dino();
     if (!this.dino.root.parent) this.king.root.add(this.dino.root);
     this.rideT = 25; this.king.state.mount = 1; this.dino.root.visible = true;
-    this.hooks.banner('A royal dinosaur joins you!', 'Ride it for 25 s: run, jump and roar with it', 2600);
+    this.hooks.banner(this.players === 2 ? `A royal dinosaur for the ${this.cur.idx ? 'queen' : 'king'}!` : 'A royal dinosaur joins you!', 'Ride it for 25 s: run, jump and roar with it', 2600);
     this.sfx.play('dinoRoar'); this.puff(this.king.root.position.clone().setY(0.3), 20); this.shake = 0.4;
   }
   dismount() { if (this.dino && this.dino.root.parent) { this.puff(this.king.root.position.clone().setY(0.4), 20); this.king.root.remove(this.dino.root); } this.king.state.mount = 0; this.rideT = 0; }
@@ -462,8 +504,9 @@ export class Game {
 
   // ---------- enemies ----------
   updateEnemies(dt, t, realDt) {
-    const kc = this.kingCapsule(); const kp = this.king.root.position;
     for (const e of this.enemies) {
+      this.cur = this.targetOf(e);
+      const kc = this.kingCapsule(); const kp = this.king.root.position;
       e.t += dt; e.hitT -= realDt; if (e.hitT <= 0 && e._flash) setFlash(e, 0);
       const p = e.root.position;
       const dx = kp.x - p.x, dz = kp.z - p.z; const dist = Math.hypot(dx, dz);
@@ -525,6 +568,7 @@ export class Game {
       } else if (e.state === 'recover') { e.atkT += dt; if (e.atkT > 0.5) { e.state = 'walk'; e.cd = 0.9 + Math.random() * 1.3; } }
       animateEnemy(e, dt, t);
     }
+    this.cur = this.heroes[0];
     for (const e of this.enemies) if (e.remove) this.scene.remove(e.root);
     this.enemies = this.enemies.filter((e) => !e.remove);
   }
@@ -564,14 +608,14 @@ export class Game {
     const to = V().set(kc.x, (kc.y0 + kc.y1) * 0.55, kc.z);
     const speed = (kind === 'spear' ? 17 : 19) / this.D.arrow;
     const vel = this.ballistic(from, to, speed, 9.8);
-    this.addProjectile(kind, from, vel, { dmg: kind === 'spear' ? 12 : e.T.dmg, g: 9.8, enemy: true });
+    this.addProjectile(kind, from, vel, { dmg: kind === 'spear' ? 12 : e.T.dmg, g: 9.8, enemy: true, hero: this.cur });
     this.sfx.play(kind === 'spear' ? 'whoosh' : 'twangLow');
   }
 
   // ---------- projectiles ----------
   updateProjectiles(dt, ets) {
-    const kc = this.kingCapsule();
     for (const p of this.projectiles) {
+      let kc = null;
       const sdt = p.enemy ? dt * ets : dt;
       p.life -= sdt; p.prev.copy(p.pos);
       p.vel.y -= p.g * sdt; p.pos.addScaledVector(p.vel, sdt);
@@ -581,7 +625,10 @@ export class Game {
       if (p.pos.y < 0) { p.life = 0; this.puff(p.pos.clone().setY(0.1), 2); continue; }
       if (!p.enemy && (p.kind === 'arrow' || p.kind === 'knife') && this.particles.length < 280) { const s = this.sprite(this.glowTex, p.kind === 'arrow' ? 0xfff0c0 : 0xd0e8ff, 0.12, THREE.AdditiveBlending); s.position.copy(p.pos); this.addP({ s, vel: V(), life: 0.25, max: 0.25, grow: -1.5, drag: 1 }); }
       if (p.enemy) {
-        if (segHitsCapsule(p.prev, p.pos, kc.x, kc.z, kc.y0, kc.y1, kc.r)) {
+        let hitHero = null;
+        for (const h of this.heroes) { this.cur = h; const c = this.kingCapsule(); if (segHitsCapsule(p.prev, p.pos, c.x, c.z, c.y0, c.y1, c.r)) { hitHero = h; kc = c; break; } }
+        if (!hitHero) { this.cur = p.hero || this.heroes[0]; kc = this.kingCapsule(); }
+        if (hitHero) {
           p.life = 0;
           const fromFront = p.vel.clone().normalize().dot(this.forwardVec()) < -0.2;
           if (this.isGuarding() && fromFront) { this.sfx.play('clang'); this.hooks.float('Blocked!', this.kingHead(), 'good'); this.stats.blocks++; this.sparks(p.pos.clone(), 10); }
@@ -591,6 +638,7 @@ export class Game {
         }
         if (p.nearMiss && p.life > 0) { p.nearT -= sdt; if (p.nearT <= 0 && !p.dodgeShown) { p.dodgeShown = true; this.stats.dodges++; this.score += 25; this.hooks.float('Dodged!', this.kingHead(), 'good'); } }
       } else {
+        this.cur = p.hero || this.heroes[0];
         for (const e of this.enemies) {
           if (e.dead || p.hit.has(e)) continue; const c = this.enemyCapsule(e);
           if (segHitsCapsule(p.prev, p.pos, c.x, c.z, c.y0, c.y1, c.r)) {
@@ -604,6 +652,7 @@ export class Game {
         }
       }
     }
+    this.cur = this.heroes[0];
     for (const p of this.projectiles) if (p.life <= 0) this.scene.remove(p.mesh);
     this.projectiles = this.projectiles.filter((p) => p.life > 0);
   }
@@ -669,7 +718,11 @@ export class Game {
     for (const r of this.rings) { r.t += dt; const k = r.t / r.life; r.m.scale.setScalar(1 + k * r.R); r.m.material.opacity = 0.9 * (1 - k); }
     for (const r of this.rings) if (r.t >= r.life) this.scene.remove(r.m);
     this.rings = this.rings.filter((r) => r.t < r.life);
-    // sword trail
+    for (const h of this.heroes) { this.cur = h; this.updateTrail(dt); }
+    this.cur = this.heroes[0];
+  }
+
+  updateTrail(dt) {
     if (this.trail) {
       this.trailAge = (this.trailAge || 0) + dt; if (!this.swingOn && this.trailPts.length) this.trailPts.pop();
       const a = this.trail.geometry.attributes.position; const pts = this.trailPts;
@@ -679,11 +732,22 @@ export class Game {
   }
 
   updateCamera(dt) {
-    const kp = this.king.root.position; const f = this.forwardVec(), r = this.rightVec();
+    this.cur = this.heroes[0];
+    let kp = this.king.root.position; let f = this.forwardVec(), r = this.rightVec();
     const portrait = this.camera.aspect < 1;
-    const ride = this.king.state.mountK || 0; const back = (portrait ? 4.6 : 4.6) + ride * 2.6, up = (portrait ? 2.55 : 2.4) + ride * 1.8;
-    const want = V().copy(kp).addScaledVector(f, -back).addScaledVector(r, portrait ? 0.35 : 0.8); want.y = up + this.king.state.y * 0.4;
-    const look = V().copy(kp).addScaledVector(f, 6); look.y = 1.2 + (this.king.state.mountK || 0) * 1.2;
+    let ride = this.king.state.mountK || 0, jy = this.king.state.y, spread = 0;
+    if (this.players === 2) { // frame both heroes: look at the middle, pull back as they move apart
+      const [a, b] = this.heroes; const pa = a.king.root.position, pb = b.king.root.position;
+      kp = V().addVectors(pa, pb).multiplyScalar(0.5);
+      const hx = -Math.sin(a.heading) - Math.sin(b.heading), hz = -Math.cos(a.heading) - Math.cos(b.heading); const hl = Math.hypot(hx, hz) || 1;
+      f = V().set(hx / hl, 0, hz / hl); r = V().set(-f.z, 0, f.x);
+      ride = Math.max(a.king.state.mountK || 0, b.king.state.mountK || 0); jy = Math.max(a.king.state.y, b.king.state.y);
+      const lat = Math.abs(V().subVectors(pb, pa).dot(r)), dep = Math.abs(V().subVectors(pb, pa).dot(f));
+      spread = Math.max(0, lat - 1.5) * (portrait ? 1.5 : 0.75) + dep * 0.5 + (portrait ? 1.8 : 0.6);
+    }
+    const back = 4.6 + ride * 2.6 + spread, up = (portrait ? 2.55 : 2.4) + ride * 1.8 + spread * 0.3;
+    const want = V().copy(kp).addScaledVector(f, -back).addScaledVector(r, this.players === 2 ? 0 : portrait ? 0.35 : 0.8); want.y = up + jy * 0.4;
+    const look = V().copy(kp).addScaledVector(f, 6); look.y = 1.2 + ride * 1.2;
     const k = Math.min(1, dt * 5);
     this.camPos.lerp(want, k); this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
@@ -700,6 +764,7 @@ export class Game {
   }
 
   emitHud(body) {
+    if (this.players === 2) { const d = this.heroes.find((h) => h.body && h.body.bow && h.body.bow.state !== 'idle'); if (d) body = Object.assign(Object.create(body), { bow: d.body.bow }); }
     const cdMax = { roar: 7, smile: 14, conch: 28, hawk: 20, command: 16 };
     const cds = {}; for (const k in this.cd) cds[k] = this.cd[k] / (cdMax[k] * this.D.cd);
     this.hooks.hud({
@@ -708,7 +773,15 @@ export class Game {
       cds, mood: body.face ? (body.face.vis ? body.face.mood : 'noface') : 'calm', face: body.face, fury: this.fury, hawk: this.hawkT > 0,
       boss: this.boss && !this.boss.dead ? { name: this.boss.boss.name, hp: this.boss.hp / this.boss.maxHp } : null,
       bow: body.bow ? body.bow.state !== 'idle' ? body.bow.power : -1 : -1, bowState: body.bow ? body.bow.state : 'idle', bowSteady: body.bow ? body.bow.steady || 0 : 0,
-      power: this.rideT > 0 ? { name: 'Dinosaur', t: this.rideT } : this.superJumpT > 0 ? { name: 'Garuda Leap', t: this.superJumpT } : null, streak: this.streak, guard: this.isGuarding(),
+      power: this.powerInfo(), streak: this.streak, guard: this.isGuarding(), players: this.players,
+      face2: this.players === 2 && this.heroes[1].body ? this.heroes[1].body.face : null,
     });
   }
+
+  powerInfo() {
+    for (const h of this.heroes) { const who = this.players === 2 ? (h.idx ? 'Queen: ' : 'King: ') : ''; if (h.rideT > 0) return { name: who + 'Dinosaur', t: h.rideT }; if (h.superJumpT > 0) return { name: who + 'Garuda Leap', t: h.superJumpT }; }
+    return null;
+  }
 }
+
+for (const k of HERO_KEYS) Object.defineProperty(Game.prototype, k, { get() { return this.cur[k]; }, set(v) { this.cur[k] = v; }, configurable: true });

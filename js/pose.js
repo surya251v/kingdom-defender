@@ -329,3 +329,48 @@ export class BodyState {
 
   take() { const e = this.events; this.events = []; return e; }
 }
+
+// Two players (king and queen): split one camera frame into one frame per player.
+// The picture is shown mirrored, so the person on the left of the screen has the larger x
+// in the raw camera image. That person is the king (index 0), the other one the queen (1).
+const midX = (img) => (img[11].x + img[12].x) / 2;
+export function splitForTwo(frame, bodies) {
+  const out = [{}, {}];
+  if (frame.poses !== undefined) {
+    const ps = (frame.poses || []).filter((p) => p && p.img);
+    out[0].poses = []; out[1].poses = [];
+    if (ps.length >= 2) {
+      const s = ps.slice().sort((a, b) => midX(b.img) - midX(a.img));
+      out[0].poses = [s[0]]; out[1].poses = [s[s.length - 1]];
+    } else if (ps.length === 1) {
+      const x = midX(ps[0].img);
+      const d = bodies.map((b) => (b.img && b.present ? Math.abs(midX(b.img) - x) : null));
+      let i;
+      if (d[0] != null && d[1] != null) i = d[0] <= d[1] ? 0 : 1;
+      else if (d[0] != null) i = d[0] < 0.2 ? 0 : 1;
+      else if (d[1] != null) i = d[1] < 0.2 ? 1 : 0;
+      else i = x >= 0.5 ? 0 : 1;
+      out[i].poses = [ps[0]];
+    }
+  }
+  const ref = [0, 1].map((i) => (out[i].poses && out[i].poses[0] ? out[i].poses[0].img : bodies[i].present ? bodies[i].img : null));
+  const owner = (pt, lmA, lmB) => { // which player a point (a hand or a face) belongs to
+    let best = -1, bd = 1e9;
+    for (let i = 0; i < 2; i++) { const r = ref[i]; if (!r) continue; const d = Math.min(...[lmA, lmB].map((k) => Math.hypot(pt.x - r[k].x, pt.y - r[k].y))); if (d < bd) { bd = d; best = i; } }
+    if (best < 0) best = pt.x >= 0.5 ? 0 : 1;
+    return best;
+  };
+  if (frame.hands !== undefined) {
+    out[0].hands = []; out[1].hands = [];
+    for (const h of frame.hands || []) out[owner(h.img[0], 15, 16)].hands.push(h);
+  }
+  if (frame.face !== undefined) {
+    if (!frame.face || !frame.face.list) { out[0].face = frame.face || null; out[1].face = frame.face || null; }
+    else {
+      const lists = [[], []];
+      for (const f of frame.face.list) { const p = f.lm && f.lm[1] ? f.lm[1] : { x: 0.5, y: 0.3 }; lists[owner(p, 0, 0)].push(f); }
+      out[0].face = lists[0].length ? { list: lists[0] } : null; out[1].face = lists[1].length ? { list: lists[1] } : null;
+    }
+  }
+  return out;
+}

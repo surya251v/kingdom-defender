@@ -31,6 +31,15 @@ Prop the phone up, stand about two steps back with light in front of you, hold a
 The king's face, shown in the corner, copies your expressions (eyes, blinks, brows, smile, open mouth, puffed cheeks).
 Whoever stands in front of the camera is the king (the biggest, most central person if there are several).
 
+**King and Queen (2 players):** tap the pink button on the start screen. Two people stand side by side, a little apart.
+Whoever is on the left of the picture is the king, whoever is on the right is the queen. Both bodies, hands and faces
+are tracked at the same time, each person drives their own hero, enemies go after both, and you share one health bar
+(150) and one score. If one of you steps out, the other keeps fighting; the game waits only when nobody is in view.
+
+**TV:** turn the phone sideways (landscape) and cast or mirror it to the TV; the game fills the whole screen.
+After you turn the phone, the game finds your standing spot again by itself. The full-screen button also keeps
+the screen turned the way it is, where the browser allows it (Android Chrome; on iPhone use Add to Home Screen).
+
 There is also **Watch a demo** (a pretend player) and **Play with touch** (drag to swing, tap to shoot,
 buttons for the rest; keyboard works too: arrows or WASD, space, R, H, C, T, V, F, G, X).
 
@@ -44,5 +53,6 @@ It is never recorded, saved or uploaded.
 - Open it in Safari or Chrome from its own web address. Pages embedded in other apps usually block the camera.
 - Everything the game needs is in this repository: three.js (MIT) in `lib/`, MediaPipe Tasks Vision
   (Apache 2.0) in `lib/` and its models in `models/`. Licences are in `lib/`.
-- Tests (run `npm i --no-save three@0.188.0` first): `node test/camera-path-test.mjs` (camera-shaped frames keep the king following you), `node test/gesture-test.mjs` (every move detected from simulated landmarks) and
+- Tests (run `npm i --no-save three@0.188.0` first): `node test/camera-path-test.mjs
+node test/two-player-test.mjs 240   # king and queen: two pretend players in one picture` (camera-shaped frames keep the king following you), `node test/gesture-test.mjs` (every move detected from simulated landmarks) and
   `node test/sim-test.mjs normal 600` (a pretend player fights through the kingdoms).

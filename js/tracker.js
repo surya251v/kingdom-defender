@@ -9,7 +9,7 @@ const REMOTE_MODELS = {
 };
 
 export class Tracker {
-  constructor() { this.ready = false; this.n = 0; this.ms = 0; this.lastVT = -1; this.mode = 'balanced'; this.failed = {}; }
+  constructor() { this.players = 1; this.ready = false; this.n = 0; this.ms = 0; this.lastVT = -1; this.mode = 'balanced'; this.failed = {}; }
 
   async load(progress = () => {}) {
     let vision, base;
@@ -36,8 +36,15 @@ export class Tracker {
     return { pose: !!this.pose, hand: !!this.hand, face: !!this.face };
   }
 
+  // one player, or two (king and queen): track that many bodies, hands and faces
+  async setPlayers(n) {
+    if (this.players === n) return; this.players = n;
+    const opt = { pose: { numPoses: n }, hand: { numHands: 2 * n }, face: { numFaces: n } };
+    for (const k of ['pose', 'hand', 'face']) { if (this[k]) { try { await this[k].setOptions(opt[k]); } catch (e) { console.warn('setOptions', k, e); } } }
+  }
+
   async rebuild(which) {
-    const V = this.V; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: 1 }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 2 }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: 1, outputFaceBlendshapes: true }] };
+    const V = this.V, n = this.players; const map = { pose: [V.PoseLandmarker, 'pose_landmarker_lite.task', { numPoses: n }], hand: [V.HandLandmarker, 'hand_landmarker.task', { numHands: 2 * n }], face: [V.FaceLandmarker, 'face_landmarker.task', { numFaces: n, outputFaceBlendshapes: true }] };
     const [Cls, file, extra] = map[which];
     try { this[which] = await Cls.createFromOptions(this.fs, { baseOptions: { modelAssetPath: MODELS + file, delegate: 'CPU' }, runningMode: 'VIDEO', ...extra }); this[which]._delegate = 'CPU'; }
     catch (e) { this[which] = null; }
@@ -53,7 +60,7 @@ export class Tracker {
     const run = (key, fn) => { try { fn(); } catch (e) { console.warn(key, e); if (!this.failed[key]) { this.failed[key] = true; this[key] = null; this.rebuild(key); } } };
     if (this.pose && (full || n % 2 === 0)) run('pose', () => { const r = this.pose.detectForVideo(video, ts); out.poses = (r.landmarks || []).map((lm, i) => ({ img: lm, world: r.worldLandmarks[i] })); });
     if (this.hand && (full || n % 2 === 1 || !this.pose)) run('hand', () => { const r = this.hand.detectForVideo(video, ts); out.hands = (r.landmarks || []).map((lm, i) => ({ img: lm, world: r.worldLandmarks[i], label: r.handedness && r.handedness[i] && r.handedness[i][0] ? r.handedness[i][0].categoryName : '' })); });
-    if (this.face && n % (full ? 2 : 4) === 3) run('face', () => { const r = this.face.detectForVideo(video, ts); const list = (r.faceBlendshapes || []).map((fb, i) => { const b = {}; for (const c of fb.categories) b[c.categoryName] = c.score; return { blend: b, lm: r.faceLandmarks[i] }; }); out.face = list.length ? { list } : null; });
+    if (this.face && n % (full ? 2 : this.players === 2 ? 6 : 4) === 3) run('face', () => { const r = this.face.detectForVideo(video, ts); const list = (r.faceBlendshapes || []).map((fb, i) => { const b = {}; for (const c of fb.categories) b[c.categoryName] = c.score; return { blend: b, lm: r.faceLandmarks[i] }; }); out.face = list.length ? { list } : null; });
     const ms = performance.now() - t0; this.ms = this.ms * 0.9 + ms * 0.1;
     return out;
   }

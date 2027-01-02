@@ -7,9 +7,9 @@ const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), FWD =
 
 function mat(color, o = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o }); }
 
-export function kingMaterials() {
+export function kingMaterials(queen = false) {
   const phys = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.6, metalness: 0, ...o });
-  return {
+  const M = {
     skin: phys(0xc08a5e, { roughness: 0.5, sheen: 0.4, sheenColor: new THREE.Color(0xffc9a0), map: skinTex(0xc08a5e) }),
     gold: phys(0xe0ab3c, { metalness: 0.95, roughness: 0.24, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
     goldDark: phys(0xa8741f, { metalness: 0.9, roughness: 0.35 }),
@@ -27,6 +27,19 @@ export function kingMaterials() {
     leather: mat(0x5a3420, { roughness: 0.7 }),
     eye: mat(0xfbf6ee, { roughness: 0.3 }), iris: mat(0x2b1a0e, { roughness: 0.2 }), lip: mat(0x8a4a3a, { roughness: 0.5 }), mouth: mat(0x140303, { roughness: 0.95 }), teeth: mat(0xf4efe2, { roughness: 0.3 }),
   };
+  if (queen) { // the warrior queen: rani pink and deep green silks, a long lehenga, black hair
+    Object.assign(M, {
+      skin: phys(0xc99068, { roughness: 0.48, sheen: 0.45, sheenColor: new THREE.Color(0xffcfa8), map: skinTex(0xc99068) }),
+      silk: phys(0xffffff, { roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xffb0d0), side: THREE.DoubleSide, map: brocade(0x8a0f4a, 0xf0c050) }),
+      saffron: phys(0xc2185b, { roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xffa0c8) }),
+      saffronB: phys(0xffffff, { roughness: 0.5, sheen: 1, sheenColor: new THREE.Color(0xffd08a), map: brocade(0xc2185b, 0xffe08a, 't') }),
+      red: phys(0xffffff, { roughness: 0.5, sheen: 0.8, sheenColor: new THREE.Color(0x9affd0), map: brocade(0x0b5a45, 0xe8b04a) }),
+      cape: phys(0xffffff, { roughness: 0.55, sheen: 1, sheenColor: new THREE.Color(0xffa0c8), side: THREE.DoubleSide, map: brocade(0xb0154f, 0xf0c050, 'c') }),
+      hair: phys(0x120b08, { roughness: 0.45, sheen: 1, sheenRoughness: 0.3, sheenColor: new THREE.Color(0x6a4a3a) }),
+      lip: mat(0xa2283a, { roughness: 0.35 }),
+    });
+  }
+  return M;
 }
 
 function mesh(geo, m, cast = true) { const x = new THREE.Mesh(geo, m); x.castShadow = cast; x.receiveShadow = false; return x; }
@@ -76,19 +89,25 @@ export function buildArrowMesh(M, color = 0x8a5a2b) {
 }
 
 export class King {
-  constructor() {
-    const M = this.M = kingMaterials();
+  constructor(opts = {}) {
+    const Q = this.queen = !!opts.queen;
+    const M = this.M = kingMaterials(Q);
     const root = this.root = new THREE.Group(); root.name = 'king';
     const hips = this.hips = new THREE.Group(); hips.position.y = 1.0; root.add(hips);
     const pelvis = mesh(new THREE.SphereGeometry(0.2, 18, 14), M.silk); pelvis.scale.set(1.05, 0.7, 0.8); hips.add(pelvis);
     // dhoti skirt
-    const skirt = mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.42, 20, 1, true), M.silk); skirt.position.y = -0.2; skirt.material = M.silk; hips.add(skirt);
+    const skirt = Q ? mesh(new THREE.CylinderGeometry(0.2, 0.46, 0.9, 30, 1, true), M.silk) : mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.42, 20, 1, true), M.silk);
+    skirt.position.y = Q ? -0.42 : -0.2; hips.add(skirt); this.skirt = skirt;
+    if (Q) { // lehenga with a gold border that swings as she runs
+      const hemQ = mesh(new THREE.TorusGeometry(0.46, 0.018, 8, 40), M.gold); hemQ.rotation.x = Math.PI / 2; hemQ.position.y = -0.45; skirt.add(hemQ);
+      const midQ = mesh(new THREE.TorusGeometry(0.34, 0.01, 6, 36), M.gold, false); midQ.rotation.x = Math.PI / 2; midQ.position.y = -0.12; skirt.add(midQ);
+    }
     const belt = mesh(new THREE.TorusGeometry(0.205, 0.035, 8, 28), M.gold); belt.rotation.x = Math.PI / 2; belt.position.y = 0.02; hips.add(belt);
     const sash = mesh(new THREE.BoxGeometry(0.12, 0.34, 0.03), M.saffron); sash.position.set(0.0, -0.18, -0.21); hips.add(sash);
 
     const spine = this.spine = new THREE.Group(); spine.position.y = 0.06; hips.add(spine);
     const torsoG = new THREE.CylinderGeometry(0.2, 0.17, 0.52, 20); torsoG.translate(0, 0.26, 0);
-    const torso = mesh(torsoG, M.red); torso.scale.set(1.2, 1, 0.75); spine.add(torso);
+    const torso = mesh(torsoG, M.red); torso.scale.set(Q ? 1.08 : 1.2, 1, Q ? 0.72 : 0.75); spine.add(torso);
     // golden breastplate with a sun medallion
     const plateG = new THREE.SphereGeometry(0.24, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55); plateG.translate(0, -0.02, 0);
     const plate = mesh(plateG, M.gold); plate.scale.set(1.08, 1.15, 0.66); plate.rotation.x = Math.PI; plate.position.set(0, 0.5, 0); spine.add(plate);
@@ -132,14 +151,15 @@ export class King {
     F.corners = [-1, 1].map((sx) => { const c = mesh(new THREE.SphereGeometry(0.006, 8, 6), M.lip, false); c.position.set(sx * 0.026, 0, -0.008); mouth.add(c); return c; });
     const jaw = F.jaw = new THREE.Group(); jaw.position.set(0, 0.06, -0.02); head.add(jaw);
     const chin = mesh(new THREE.SphereGeometry(0.05, 14, 10), M.skin, false); chin.scale.set(1.1, 0.7, 1); chin.position.set(0, -0.045, -0.055); jaw.add(chin);
-    const beard = mesh(new THREE.SphereGeometry(0.072, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.dark, false); beard.position.set(0, -0.02, -0.02); beard.scale.set(1.1, 0.95, 1.12); jaw.add(beard);
+    if (!Q) { const beard = mesh(new THREE.SphereGeometry(0.072, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), M.dark, false); beard.position.set(0, -0.02, -0.02); beard.scale.set(1.1, 0.95, 1.12); jaw.add(beard); }
     // royal moustache with curled ends
     const mc = new THREE.CatmullRomCurve3([new THREE.Vector3(0.004, 0, 0), new THREE.Vector3(0.028, -0.01, 0.004), new THREE.Vector3(0.052, -0.004, 0.012), new THREE.Vector3(0.064, 0.014, 0.018), new THREE.Vector3(0.058, 0.026, 0.02)]);
     const mG = new THREE.TubeGeometry(mc, 20, 0.0085, 8, false);
-    F.moust = [-1, 1].map((sx) => { const m = mesh(mG, M.dark, false); m.position.set(0, 0.066, -0.112); m.scale.x = sx; head.add(m); return m; });
+    F.moust = Q ? [] : [-1, 1].map((sx) => { const m = mesh(mG, M.dark, false); m.position.set(0, 0.066, -0.112); m.scale.x = sx; head.add(m); return m; });
+    if (Q) this.queenHead(head, M);
     this.expr = { jaw: 0, smile: 0, brow: 0, browUp: 0, wide: 0, puff: 0, pucker: 0, blinkL: 0, blinkR: 0 }; this.blinkT = 2;
     // pagdi (turban), jewel and plume
-    const tur = new THREE.Group(); tur.position.y = 0.195; head.add(tur);
+    const tur = new THREE.Group(); tur.position.y = 0.195; if (!Q) head.add(tur);
     const dome = mesh(new THREE.SphereGeometry(0.16, 28, 18), M.saffron); dome.scale.set(1.05, 0.78, 1.1); dome.position.set(0, 0.04, 0.01); tur.add(dome);
     for (let i = 0; i < 3; i++) { const t = mesh(new THREE.TorusGeometry(0.15 - i * 0.02, 0.016, 8, 36), i % 2 ? M.saffronB : M.red); t.rotation.set(Math.PI / 2 + 0.45 - i * 0.3, 0, 0); t.position.set(0, 0.02 + i * 0.035, 0.0); t.scale.set(1.05, 1.1, 1); tur.add(t); }
     const band = mesh(new THREE.TorusGeometry(0.143, 0.011, 6, 32), M.gold); band.rotation.x = Math.PI / 2; band.position.y = -0.02; tur.add(band);
@@ -147,7 +167,7 @@ export class King {
     const jb = mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 16), M.gold); jb.position.set(0, 0.05, -0.16); tur.add(jb);
     for (let i = 0; i < 2; i++) { const p = mesh(new THREE.SphereGeometry(0.011, 8, 6), M.pearl, false); p.position.set(0, 0.09 + i * 0.022, -0.158); tur.add(p); }
     const plumeC = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.06, -0.16), new THREE.Vector3(0, 0.2, -0.15), new THREE.Vector3(0, 0.3, -0.07), new THREE.Vector3(0, 0.32, 0.05)]);
-    const plume = this.plume = mesh(new THREE.TubeGeometry(plumeC, 16, 0.016, 6, false), M.plume); tur.add(plume);
+    const plume = this.plume = mesh(new THREE.TubeGeometry(plumeC, 16, 0.016, 6, false), M.plume); if (!Q) tur.add(plume);
     const crest = mesh(new THREE.ConeGeometry(0.03, 0.12, 8), M.gold); crest.position.set(0, 0.13, -0.12); tur.add(crest);
 
     // arms
@@ -199,6 +219,24 @@ export class King {
     this.swordSide = 'R';
     this.tmp = { prevTip: new THREE.Vector3(), prevHilt: new THREE.Vector3(), tip: new THREE.Vector3(), hilt: new THREE.Vector3() };
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  }
+
+  // hair in a long plait, a gold crown, maang tikka, nose ring and jhumka earrings
+  queenHead(head, M) {
+    const hair = mesh(new THREE.SphereGeometry(0.128, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), M.hair); hair.scale.set(0.98, 1.12, 1.06); hair.position.set(0, 0.112, 0.012); hair.rotation.x = 0.95; head.add(hair);
+    const bun = mesh(new THREE.SphereGeometry(0.06, 16, 12), M.hair); bun.position.set(0, 0.11, 0.12); head.add(bun);
+    const plaitC = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.1, 0.13), new THREE.Vector3(0, -0.05, 0.16), new THREE.Vector3(0, -0.2, 0.17), new THREE.Vector3(0, -0.36, 0.16)]);
+    const plait = this.plait = mesh(new THREE.TubeGeometry(plaitC, 20, 0.024, 8, false), M.hair); head.add(plait);
+    for (let i = 0; i < 5; i++) { const b = mesh(new THREE.TorusGeometry(0.027, 0.006, 6, 14), M.gold, false); const p = plaitC.getPoint(0.2 + i * 0.18); b.position.copy(p); b.rotation.x = Math.PI / 2; head.add(b); }
+    const tassel = mesh(new THREE.ConeGeometry(0.02, 0.06, 8), M.gold); tassel.position.set(0, -0.39, 0.16); tassel.rotation.x = Math.PI; head.add(tassel);
+    // crown (mukut): a gold band with points and jewels
+    const crown = new THREE.Group(); crown.position.set(0, 0.2, 0.005); crown.rotation.x = -0.12; head.add(crown);
+    const band = mesh(new THREE.CylinderGeometry(0.108, 0.112, 0.035, 32, 1, true), M.gold); band.material = M.gold; crown.add(band);
+    for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.33; const h = i === 4 ? 0.09 : 0.05 + (i % 2) * 0.015; const pt = mesh(new THREE.ConeGeometry(0.016, h, 6), M.gold); pt.position.set(Math.cos(a) * 0.108, 0.017 + h / 2, Math.sin(a) * 0.108); crown.add(pt); if (i % 2 === 0) { const g = mesh(new THREE.SphereGeometry(0.009, 8, 6), i === 4 ? M.ruby : M.emerald, false); g.position.set(Math.cos(a) * 0.113, 0.005, Math.sin(a) * 0.113); crown.add(g); } }
+    const tikka = mesh(new THREE.SphereGeometry(0.011, 10, 8), M.ruby, false); tikka.position.set(0, 0.16, -0.112); head.add(tikka);
+    const chain = mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.05, 4), M.gold, false); chain.position.set(0, 0.19, -0.11); chain.rotation.x = 0.3; head.add(chain);
+    const nath = mesh(new THREE.TorusGeometry(0.014, 0.0022, 6, 16), M.gold, false); nath.position.set(0.016, 0.085, -0.128); nath.rotation.y = 1.2; head.add(nath);
+    for (const sx of [-1, 1]) { const j = mesh(new THREE.ConeGeometry(0.02, 0.03, 10, 1, true), M.gold); j.position.set(sx * 0.114, 0.025, 0); j.rotation.x = Math.PI; head.add(j); const d = mesh(new THREE.SphereGeometry(0.006, 6, 5), M.pearl, false); d.position.set(sx * 0.114, 0.005, 0); head.add(d); }
   }
 
   setSwordHand(S) {

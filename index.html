@@ -32,7 +32,7 @@
   #hud { position: absolute; inset: 0; pointer-events: none; z-index: 3; display: none; }
   #hud.on { display: block; }
   .topbar { position: absolute; top: calc(6px + var(--sat)); left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); display: flex; gap: 8px; align-items: flex-start; }
-  #portrait { width: 66px; height: 66px; border-radius: 14px; border: 3px solid var(--gold); background: transparent; flex: none; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  #portrait, #portrait2 { width: 66px; height: 66px; border-radius: 14px; border: 3px solid var(--gold); background: transparent; flex: none; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
   .bars { flex: 1 1 auto; min-width: 0; max-width: 260px; }
   .bar { height: 12px; border-radius: 7px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); overflow: hidden; margin-bottom: 4px; position: relative; }
   .bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; border-radius: 7px; transition: width .15s; }
@@ -91,6 +91,10 @@
     background: linear-gradient(180deg, #ffd875, #e9a93a); box-shadow: 0 3px 0 #8a4f0f; }
   .btn.alt { background: rgba(255,255,255,.06); color: var(--ink); border-color: var(--edge); box-shadow: none; font-weight: 700; font-size: 15px; padding: 11px 12px; }
   .row { display: flex; gap: 8px; }
+  .btn.duo { background: linear-gradient(180deg, #ff9ac4, #c2185b); border-color: #ffd0e4; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  #portrait2 { display: none; }
+  #hud.duo #portrait2 { display: block; }
+  #portrait2 { border-color: #ff9ac4; }
   .row .btn { margin: 6px 0; }
   .set { background: rgba(0,0,0,.28); border: 1px solid rgba(242,193,78,.25); border-radius: 14px; padding: 8px 10px; margin: 10px 0; }
   .set label { display: block; font-size: 12px; color: var(--dim); margin: 6px 0 4px; }
@@ -126,9 +130,9 @@
     #bossbar { top: calc(8px + var(--sat)); width: 36vw; } .center { display: none; }
     #pip { bottom: calc(66px + var(--sab)); width: 22vmin; }
     .chip { width: 44px; height: 44px; } .chip b { font-size: 16px; }
-    #portrait { width: 54px; height: 54px; }
+    #portrait, #portrait2 { width: 54px; height: 54px; }
   }
-  @media (max-width: 480px) { #score { font-size: 17px; } .chip { width: 45px; height: 45px; } .center { top: calc(64px + var(--sat)); left: calc(10px + var(--sal)); transform: none; text-align: left; max-width: calc(100vw - 160px); } #bossbar { top: calc(108px + var(--sat)); } }
+  @media (max-width: 480px) { #hud.duo #portrait, #hud.duo #portrait2 { width: 50px; height: 50px; } #score { font-size: 17px; } .chip { width: 45px; height: 45px; } .center { top: calc(64px + var(--sat)); left: calc(10px + var(--sal)); transform: none; text-align: left; max-width: calc(100vw - 160px); } #bossbar { top: calc(108px + var(--sat)); } }
 </style>
 </head>
 <body>
@@ -139,7 +143,7 @@
   <div id="floats"></div>
   <div id="hud">
     <div class="topbar">
-      <canvas id="portrait" width="128" height="128"></canvas>
+      <canvas id="portrait" width="128" height="128"></canvas><canvas id="portrait2" width="128" height="128"></canvas>
       <div class="bars">
         <div class="bar" id="hpb"><i style="width:100%"></i></div><div class="barlbl" id="hpl">Health</div>
         <div class="bar" id="rageb"><i style="width:0%"></i></div><div class="barlbl" id="ragel">Rage</div>
@@ -194,6 +198,7 @@
       <div class="title">Kingdom Defender</div>
       <div class="sub">You are the king. Six rival kingdoms are marching on your fort. Fight them with your own body.</div>
       <button class="btn" id="goCam">Start with my camera</button>
+      <button class="btn duo" id="goCam2">&#128081; King and Queen: 2 players</button>
       <div id="err"></div>
       <div class="row"><button class="btn alt" id="goDemo">Watch a demo</button><button class="btn alt" id="goTouch">Play with touch</button></div>
       <div class="privacy">&#128274; Your camera stays on this device. The picture is read here, frame by frame, and is never recorded, saved or uploaded.</div>
@@ -216,6 +221,8 @@
           <li><b>Run in place</b> to charge forward. <b>Turn your shoulders</b> to turn.</li>
           <li><b>Roar</b> with your mouth wide open. When the rage bar is full it becomes a Maha Roar.</li>
           <li><b>Fierce face</b> (frown) sets your sword on fire. <b>Smile</b> to heal and rally your archers.</li>
+          <li><b>King and Queen:</b> two people stand side by side, a little apart. Whoever is on the left of the picture is the king, whoever is on the right is the queen. You share one health bar and one score.</li>
+          <li><b>TV:</b> turn the phone sideways and cast or mirror it to the TV. The game fills the whole screen.</li>
           <li><b>Raise your sword</b> high for a second to call a volley. <b>Puff your cheeks</b> to blow the conch for the royal elephant. <b>Raise your eyebrows wide</b> for hawk eyes (slow time).</li>
         </ul>
       </details>

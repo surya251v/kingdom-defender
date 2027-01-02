@@ -148,7 +148,7 @@ export class SimPlayer {
     // image: body placed in the picture, shifted by leaning, rising and dropping
     const D = 2.3, foc = 0.95;
     const off = { x: -B.lat * 0.2, y: -B.rise * 0.18 + B.drop * 0.2 };
-    const proj = (w) => ({ x: 0.5 + off.x + (w.x * foc) / (D + w.z), y: 0.62 + off.y + (w.y * foc) / (D + w.z), z: w.z, visibility: 0.99 });
+    const proj = (w) => ({ x: 0.5 + (this.o.shiftX || 0) + off.x + (w.x * foc) / (D + w.z), y: 0.62 + off.y + (w.y * foc) / (D + w.z), z: w.z, visibility: 0.99 });
     const img = world.map(proj);
     const hands = [];
     for (const S of ['L', 'R']) {
@@ -169,6 +169,6 @@ export class SimPlayer {
     }
     const F = this.face;
     const blend = { jawOpen: F.jaw, mouthSmileLeft: F.smile, mouthSmileRight: F.smile, browDownLeft: F.brow, browDownRight: F.brow, browInnerUp: F.browUp, eyeWideLeft: F.wide, eyeWideRight: F.wide, cheekPuff: F.puff, mouthPucker: F.puff * 0.8 };
-    return { pose: { img, world }, hands, face: { blend } };
+    return { pose: { img, world }, hands, face: { blend, lm: [img[0], img[0]] } };
   }
 }

@@ -10,16 +10,16 @@ const { chromium } = require('/opt/node-tools/node_modules/playwright');
     page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`)); page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
     await page.goto('http://127.0.0.1:8123/index.html'); await page.waitForTimeout(2500);
     const ov = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, card: document.querySelector('#start .card').getBoundingClientRect().width }));
-    await page.screenshot({ path: `/tmp/shot-${sz}-menu.png` });
+    await page.screenshot({ path: `/tmp/shot-${process.env.DUO ? 'duo-' : ''}${sz}-menu.png` });
     if (process.env.MODE === 'cam') {
-      await page.click('#goCam'); await page.waitForTimeout(+(process.env.WAIT || 20000));
-      await page.screenshot({ path: `/tmp/shot-${sz}-cam.png` });
+      await page.click(process.env.DUO ? '#goCam2' : '#goCam'); await page.waitForTimeout(+(process.env.WAIT || 20000));
+      await page.screenshot({ path: `/tmp/shot-${process.env.DUO ? 'duo-' : ''}${sz}-cam.png` });
       logs.push('loadSteps: ' + await page.textContent('#loadSteps') + ' err:' + await page.textContent('#err') + ' calib:' + await page.textContent('#calibTxt'));
     } else {
-      await page.click('#goDemo'); await page.waitForTimeout(1500);
+      if (process.env.DUO) await page.evaluate(() => window.__kd.demo2()); else await page.click('#goDemo'); await page.waitForTimeout(1500);
       for (const [i, sec] of (process.env.STEPS || '12,10,25').split(',').entries()) {
         await page.evaluate((s) => window.__kd.advance(s), +sec); await page.waitForTimeout(1800);
-        await page.screenshot({ path: `/tmp/shot-${sz}-demo${i}.png` });
+        await page.screenshot({ path: `/tmp/shot-${process.env.DUO ? 'duo-' : ''}${sz}-demo${i}.png` });
         logs.push('state ' + JSON.stringify(await page.evaluate(() => { const g = window.__kd.game; return { st: g.state, k: g.kIdx, w: g.waveIdx, hp: Math.round(g.hp), sc: g.score, en: g.enemies.length, types: g.enemies.map((e) => e.type + ':' + e.state).join(' ') }; })));
       }
     }
