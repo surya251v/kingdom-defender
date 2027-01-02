@@ -103,7 +103,7 @@ function paintMenu() {
 paintMenu();
 $('startTouch').onclick = () => { sound.init(); goFull(); show('menu', false); newGame('touch'); };
 $('startDemo').onclick = () => { sound.init(); show('menu', false); newGame('demo'); hint('This is a demo. Tap anywhere for the menu.', 4); };
-$('startCam').onclick = () => { sound.init(); goFull(); startCamera(); };
+$('startCam').onclick = () => { sound.init(); goFull(); startCamera(); if (isIOS && !standalone && !S.iosTipSeen) { S.iosTipSeen = 1; save(); setTimeout(() => hint('Tip: for a full screen with no Safari bars, tap ⛶ at the top right.', 6), 2500); } };
 $('pauseBtn').onclick = () => setPause(true);
 $('resume').onclick = () => setPause(false);
 $('quit').onclick = () => toMenu();
@@ -111,7 +111,14 @@ $('toMenu').onclick = () => toMenu();
 $('again').onclick = () => { show('over', false); if (mode === 'camera') { newGame('camera'); calibrating = false; startCountdown(); } else newGame(mode === 'demo' ? 'demo' : 'touch'); };
 $('recal').onclick = () => { if (motion) { motion.reset(); lastStepCount = 0; calibrating = true; show('calib', true); } setPause(false); };
 $('camBtn').onclick = () => { S.pip = S.pip === '1' ? '0' : '1'; save(); $('pip').classList.toggle('off', S.pip !== '1'); };
-$('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); };
+// iPhone Safari has no full screen for web pages: show how to hide its bars, or open it from the Home Screen
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+const canFull = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !/iPhone|iPod/i.test(navigator.userAgent);
+if (standalone) $('fsBtn').classList.add('hide');
+function iosTip() { const hold = (mode === 'touch' || mode === 'camera') && game.state !== 'over' && !paused; if (hold) { paused = true; sound.music(false); } show('iosTip', true); $('iosTip').dataset.resume = hold ? '1' : ''; }
+$('iosClose').onclick = () => { show('iosTip', false); if ($('iosTip').dataset.resume) { paused = false; sound.music(true); } };
+$('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (canFull) goFull(); else iosTip(); };
 function setPause(on) { if (mode === 'attract' || game.state === 'over' || turnPause) return; paused = on; show('pause', on); sound.music(!on && mode !== 'attract'); }
 function toMenu() { turnPause = false; resumeT = 0; stopCamera(); show('calib', false); $('count').classList.add('hide'); show('menu', true); paintMenu(); newGame('attract'); }
 function goFull() {
@@ -156,7 +163,7 @@ function paintRotate() {
   const on = tall && (isPhone || params.has('phone')) && !busy;
   $('rotate').classList.toggle('hide', !on);
 }
-$('rotateBtn').onclick = () => { sound.init(); if (!goFull()) hint(/iPhone|iPad/i.test(navigator.userAgent) ? 'Turn the phone sideways. If the screen does not turn, open Control Center and switch off Rotation Lock.' : 'Turn the phone sideways. If the screen does not turn, switch on Auto-rotate in the quick settings.', 6); };
+$('rotateBtn').onclick = () => { sound.init(); if (!canFull && isIOS && !standalone) { hint('Turn the phone sideways. If it does not turn, open Control Center and switch off Rotation Lock. For full screen, tap ⛶.', 7); return; } if (!goFull()) hint(/iPhone|iPad/i.test(navigator.userAgent) ? 'Turn the phone sideways. If the screen does not turn, open Control Center and switch off Rotation Lock.' : 'Turn the phone sideways. If the screen does not turn, switch on Auto-rotate in the quick settings.', 6); };
 
 const pipc = $('pipc'), pctx = pipc.getContext('2d');
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];

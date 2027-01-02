@@ -12,7 +12,7 @@
 <meta name="description" content="A 3D running game you play with your body through the front camera. Run on the spot along palace walls over a lake at sunset, jump hurdles and gaps, duck under beams and lean to change lanes while a tiger chases you. Counts your jumps, squats and running time.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
   :root { --gold: #f4c862; --gold2: #d99a2b; --ink: #fff8ea; --dim: #f0dcc0; --panel: rgba(44, 16, 8, 0.78); --edge: rgba(244, 200, 98, 0.5);
     --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
@@ -187,6 +187,17 @@
     <button class="btn primary" id="resume" style="text-align:center">Keep running</button>
     <button class="btn" id="recal" style="text-align:center">Find me again (camera)</button>
     <button class="btn" id="quit" style="text-align:center">Back to the menu</button>
+  </div></div>
+
+  <div id="iosTip" class="screen hide"><div class="card" style="max-width:560px">
+    <h2 class="serif" style="margin:0 0 4px;color:var(--gold)">Full screen on iPhone</h2>
+    <div class="small" style="margin-bottom:8px">Safari does not let a web page hide its own bars, but you can:</div>
+    <ul class="how">
+      <li><span class="ic">⭐</span><div><b>Best: add it to your Home Screen.</b> Tap the Share button <b>⬆</b>, then <b>Add to Home Screen</b>, then Add. Open Rampart Rush from its new icon and it fills the whole screen, with no bars.</div></li>
+      <li><span class="ic">☰</span><div><b>Quick: hide Safari's bar.</b> Tap the page icon at the left of the address bar, then <b>Hide Toolbar</b>. Tap the top of the screen to bring it back.</div></li>
+      <li><span class="ic">📱</span><div>The dark pill at the side is the phone's own front camera, not part of the game.</div></li>
+    </ul>
+    <button class="btn primary" id="iosClose" style="text-align:center;margin-top:10px">Got it</button>
   </div></div>
 
   <div id="over" class="screen hide"><div class="card" style="max-width:640px">
